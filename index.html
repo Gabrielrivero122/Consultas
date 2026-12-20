@@ -50,6 +50,17 @@
   details.rubros summary { cursor: pointer; font-weight: bold; }
   .rubros-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px; max-height: 220px; overflow-y: auto; }
   .rubros-lista label { font-weight: normal; min-width: 0; }
+  #lector-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 100; }
+  #lector-fondo[hidden] { display: none; }
+  #lector-caja { background: #fff; border-radius: 8px; padding: 16px; width: min(95vw, 480px); text-align: center; }
+  #lector { width: 100%; margin: 10px 0; }
+  .boton-foto { background: #1f4e79; color: #fff; padding: 7px 14px; border-radius: 4px; cursor: pointer; font-weight: normal; min-width: 0; }
+  @media (max-width: 700px) {
+    input[type=text] { width: 100%; }
+    main { padding: 8px; } section { padding: 10px; }
+    .marca .logo { height: 40px; } .marca span { font-size: 18px; }
+    table { font-size: 13px; }
+  }
   .chip { display: inline-block; background: #e3f0e3; border-radius: 12px; padding: 3px 10px; margin: 2px; }
   #login { max-width: 360px; margin: 80px auto; background: #fff; padding: 28px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
   #login h1 { font-size: 20px; color: #1f4e79; margin-top: 0; }
@@ -89,7 +100,8 @@
       <div id="u-cli"></div>
       <div class="fila">
         <label>Productos</label>
-        <input type="text" id="u-prod-txt" placeholder="Nombre completo o parte (vacío = todos)" onkeydown="if(event.key==='Enter')consultarUnidades()">
+        <input type="text" id="u-prod-txt" placeholder="Nombre, parte o código de barras (vacío = todos)" onkeydown="if(event.key==='Enter')consultarUnidades()">
+        <button class="sec" onclick="escanear('u-prod-txt', consultarUnidades)">📷 Código de barras</button>
       </div>
       <div class="fila">
         <label>Desde</label><input type="date" id="u-desde">
@@ -105,8 +117,9 @@
     <section id="stock">
       <div class="fila">
         <label>Producto</label>
-        <input type="text" id="s-txt" placeholder="Nombre, parte del nombre o código" onkeydown="if(event.key==='Enter')consultarStock()">
+        <input type="text" id="s-txt" placeholder="Nombre, parte, código o código de barras" onkeydown="if(event.key==='Enter')consultarStock()">
         <button onclick="consultarStock()">Buscar</button>
+        <button class="sec" onclick="escanear('s-txt', consultarStock)">📷 Código de barras</button>
         <label style="font-weight:normal;min-width:0"><input type="checkbox" id="s-cero" checked onchange="guardarCero()"> Productos con stock 0</label>
       </div>
       <details id="s-rub-caja" class="rubros">
@@ -161,6 +174,19 @@
 
   </main>
   <footer id="actualizado"></footer>
+</div>
+
+<!-- ===================== LECTOR DE CÓDIGO DE BARRAS ===================== -->
+<div id="lector-fondo" hidden>
+  <div id="lector-caja">
+    <b>Apuntá la cámara al código de barras</b>
+    <div id="lector"></div>
+    <div id="lector-msg" class="info"></div>
+    <div class="fila" style="justify-content:center">
+      <label class="boton-foto">📸 Sacar foto<input type="file" accept="image/*" capture="environment" hidden onchange="leerFoto(this)"></label>
+      <button class="sec" onclick="cerrarLector()">Cancelar</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -321,6 +347,19 @@ async function traerTodo(armar) {
   }
 }
 
+// Si lo escrito es un código de barras (solo números, 8 o más), busca el artículo por ese código.
+// Devuelve una función que arma la consulta de artículos (para usar con traerTodo).
+async function armadorArticulos(txt, campos) {
+  if (/^\d{8,}$/.test(txt.trim())) {
+    const { data } = await sb.from('barras').select('pieza').eq('codigo', txt.trim());
+    if (data && data.length) {
+      const cods = [...new Set(data.map(b => b.pieza))];
+      return () => sb.from('articulos').select(campos).in('codigo', cods).order('descripcion');
+    }
+  }
+  return () => buscarArticulos(txt, campos);
+}
+
 function buscarArticulos(txt, campos) {
   let q = sb.from('articulos').select(campos).order('descripcion');
   const ps = palabras(txt);
@@ -343,7 +382,7 @@ async function consultarUnidades() {
   // Productos: todos los que coinciden con el texto; si no hay texto, todos los vendidos
   let codigos = [];
   if (txt) {
-    const { data: arts, error: e1 } = await traerTodo(() => buscarArticulos(txt, 'codigo'));
+    const { data: arts, error: e1 } = await traerTodo(await armadorArticulos(txt, 'codigo'));
     if (e1) return error('u-msg', e1);
     if (!arts.length) { $('u-res').innerHTML = titulo + '<div class="aviso">No hay productos que contengan "' + esc(txt) + '".</div>'; return; }
     codigos = arts.map(a => a.codigo);
@@ -380,7 +419,7 @@ function guardarCero() {
 async function resumenPorCliente(txt, desde, hasta) {
   const titulo = `<p>Todos los clientes — productos con "<b>${esc(txt)}</b>" — del ${fecha(desde)} al ${fecha(hasta)}</p>`;
   $('u-res').innerHTML = '<div class="info">Buscando...</div>';
-  const { data: arts, error: e1 } = await traerTodo(() => buscarArticulos(txt, 'codigo'));
+  const { data: arts, error: e1 } = await traerTodo(await armadorArticulos(txt, 'codigo'));
   if (e1) { $('u-res').innerHTML = ''; return error('u-msg', e1); }
   if (!arts.length) { $('u-res').innerHTML = titulo + '<div class="aviso">No hay productos que contengan "' + esc(txt) + '".</div>'; return; }
   const { data, error: e } = await sb.rpc('unidades_por_producto', { p_codigos: arts.map(a => a.codigo), p_desde: desde, p_hasta: hasta });
@@ -401,6 +440,70 @@ async function resumenPorCliente(txt, desde, hasta) {
     <tr class="total"><td class="n">${ent(total)}</td><td colspan="2">TOTAL GENERAL</td></tr></table>`;
   $('u-xls').onclick = () => descargarCSV('Ventas por cliente ' + txt, ['Cantidad', 'Producto', 'Cliente', 'Nro. cliente'],
     [...filas.map(r => [r.u, r.descripcion, r.nombre, r.cliente]), [total, 'TOTAL GENERAL', '', '']]);
+}
+
+// ---------- lector de código de barras con la cámara (celular o PC con cámara) ----------
+// Necesita https (la página publicada en GitHub). Abriendo el archivo con doble clic la cámara no funciona.
+let lector = null, lectorDestino = null, lectorAccion = null;
+
+function cargarLibreria() {
+  if (window.Html5Qrcode) return Promise.resolve();
+  return new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+    s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el lector'));
+    document.head.appendChild(s);
+  });
+}
+
+function formatos() {
+  const F = Html5QrcodeSupportedFormats;
+  return [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39];
+}
+
+async function escanear(campo, accion) {
+  lectorDestino = campo; lectorAccion = accion;
+  $('lector-msg').textContent = 'Abriendo la cámara...';
+  $('lector-fondo').hidden = false;
+  try {
+    await cargarLibreria();
+    lector = new Html5Qrcode('lector', { formatsToSupport: formatos(), verbose: false });
+    await lector.start({ facingMode: 'environment' }, { fps: 10, qrbox: { width: 280, height: 140 } },
+      codigo => codigoLeido(codigo), () => {});
+    $('lector-msg').textContent = '';
+  } catch (e) {
+    $('lector-msg').textContent = 'No se pudo abrir la cámara. Probá con "Sacar foto".' +
+      (location.protocol === 'file:' ? ' (La cámara solo funciona en la página publicada.)' : '');
+  }
+}
+
+async function leerFoto(input) {
+  const archivo = input.files[0];
+  input.value = '';
+  if (!archivo) return;
+  $('lector-msg').textContent = 'Leyendo la foto...';
+  try {
+    await cargarLibreria();
+    if (lector && lector.isScanning) await lector.stop();
+    lector = lector || new Html5Qrcode('lector', { formatsToSupport: formatos(), verbose: false });
+    const codigo = await lector.scanFile(archivo, false);
+    codigoLeido(codigo);
+  } catch (e) {
+    $('lector-msg').textContent = 'No se encontró un código de barras en la foto. Probá de nuevo, más cerca y con buena luz.';
+  }
+}
+
+async function codigoLeido(codigo) {
+  await cerrarLector();
+  $(lectorDestino).value = codigo;
+  if (lectorAccion) lectorAccion();
+}
+
+async function cerrarLector() {
+  try { if (lector && lector.isScanning) await lector.stop(); } catch (e) {}
+  try { if (lector) lector.clear(); } catch (e) {}
+  lector = null;
+  $('lector-fondo').hidden = true;
 }
 
 // ---------- rubros (la selección se guarda para cada usuario en esta PC) ----------
@@ -456,8 +559,9 @@ async function consultarStock() {
   const filtrar = marcados.length < rubros.length;
   const campos = 'codigo,descripcion,rubro,stock_act,costo,acordado,precio_gondola';
   $('s-res').innerHTML = '<div class="info">Buscando...</div>';
+  const base = txt ? await armadorArticulos(txt, campos) : () => sb.from('articulos').select(campos).order('descripcion');
   const { data, error: e } = await traerTodo(() => {
-    let q = txt ? buscarArticulos(txt, campos) : sb.from('articulos').select(campos).order('descripcion');
+    let q = base();
     if (!conCero) q = q.gt('stock_act', 0);
     return filtrar ? q.in('rubro', marcados) : q;
   });
@@ -467,12 +571,16 @@ async function consultarStock() {
       (filtrar ? ' en los rubros seleccionados' : '') + '.</div>';
     return;
   }
+  // Códigos de barras de cada artículo
+  const ean = new Map();
+  const { data: bs } = await traerTodo(() => sb.from('barras').select('codigo,pieza').order('codigo'));
+  (bs || []).forEach(b => ean.set(b.pieza, (ean.get(b.pieza) || []).concat(b.codigo)));
   $('s-res').innerHTML = `<div class="info">${data.length} artículos${conCero ? '' : ' con stock'}</div>
-    <table><tr><th>Código</th><th>Producto</th><th>Rubro</th><th class="n">Stock</th><th class="n">Costo</th>
+    <table><tr><th>Código</th><th>Cód. barras</th><th>Producto</th><th>Rubro</th><th class="n">Stock</th><th class="n">Costo</th>
       <th class="n">Venta</th><th class="n">Góndola</th></tr>` +
     data.map(p => {
       const gan = Number(p.costo) > 0 ? ` <b>(${num((p.acordado / p.costo - 1) * 100, 2)}%)</b>` : '';
-      return `<tr><td>${esc(p.codigo)}</td><td><b>${esc(p.descripcion)}</b></td><td>${esc(txtRubro(p.rubro))}</td><td class="n">${ent(p.stock_act)}</td>
+      return `<tr><td>${esc(p.codigo)}</td><td>${(ean.get(p.codigo) || []).map(esc).join('<br>')}</td><td><b>${esc(p.descripcion)}</b></td><td>${esc(txtRubro(p.rubro))}</td><td class="n">${ent(p.stock_act)}</td>
         <td class="n">${num(p.costo)}</td><td class="n">${num(p.acordado)}${gan}</td><td class="n">${num(p.precio_gondola)}</td></tr>`;
     }).join('') + '</table>';
 }
