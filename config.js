@@ -1,0 +1,3 @@
+// Configuración de la página de consultas de Lo Pedis Lo Tenes
+const SUPABASE_URL = 'https://xcpaflngdtfsgikcwhhl.supabase.co';
+const SUPABASE_KEY = 'sb_publishable__TFRacau0GqSHlqhxJw_jQ_ZRWuo9hq';   // sb_publishable_...
