@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lo Pedis Lo Tenes - Consultas</title>
-<link rel="icon" type="image/png" href="favicon.png">
-<link rel="apple-touch-icon" href="icono-180.png">
-<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="favicon.png?v=2">
+<link rel="apple-touch-icon" href="icono-180.png?v=2">
+<link rel="manifest" href="manifest.json?v=2">
 <meta name="theme-color" content="#1f4e79">
 <meta name="apple-mobile-web-app-title" content="Lo Pedis">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -71,7 +71,9 @@
   table.nosort th { cursor: default; }
   table.solostock { width: auto; min-width: 420px; }
   th.asc::after { content: ' ▲'; font-size: 11px; } th.desc::after { content: ' ▼'; font-size: 11px; }
+  tr.regaleria td { background: #e4e4e4; color: #666; }
   tr.sinstock td { color: #c00000; font-weight: bold; background: #fff0f0; }
+  tr.regaleria.sinstock td { background: #e4e4e4; }
   tbody tr:not(.total):hover td { filter: brightness(0.95); }
   .rapidos { margin-bottom: 4px; } .rapidos button.link { font-size: 13px; }
   /* Fondo: imagen completa en el ingreso; suavizada (velo claro) adentro */
@@ -681,7 +683,8 @@ async function consultarStock() {
       <th class="n">Venta</th><th class="n">Góndola +30%</th></tr>` +
     data.map(p => {
       const gan = Number(p.costo) > 0 ? ` <b>(${num((p.acordado / p.costo - 1) * 100, 2)}%)</b>` : '';
-      return `<tr${Number(p.stock_act) <= 0 ? ' class="sinstock"' : ''}><td>${esc(p.codigo)}</td>${conEan ? '<td>' + (ean.get(p.codigo) || []).map(esc).join('<br>') + '</td>' : ''}<td><b>${esc(p.descripcion)}</b></td><td>${esc(txtRubro(p.rubro))}</td><td class="n">${ent(p.stock_act)}</td>
+      const clases = [Number(p.stock_act) <= 0 ? 'sinstock' : '', /regaler/i.test(txtRubro(p.rubro)) ? 'regaleria' : ''].filter(Boolean).join(' ');
+      return `<tr${clases ? ' class="' + clases + '"' : ''}><td>${esc(p.codigo)}</td>${conEan ? '<td>' + (ean.get(p.codigo) || []).map(esc).join('<br>') + '</td>' : ''}<td><b>${esc(p.descripcion)}</b></td><td>${esc(txtRubro(p.rubro))}</td><td class="n">${ent(p.stock_act)}</td>
         <td class="n">${num(p.costo)}</td><td class="n">${num(p.acordado)}${gan}</td><td class="n">${num(p.precio_gondola)}</td></tr>`;
     }).join('') + '</table>';
 }
