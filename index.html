@@ -1199,6 +1199,7 @@ async function armarPdf(c) {
       txt(pg, n2(h.montot), 559, 771.3, 11, true, 'der');
     }
     txt(pg, 'ORIGINAL', 323.85, 788.1, 10, false, 'centro');
+    pg.drawText('Regenerada por Claude', { x: 60, y: 842 - 793, size: 6, font: fN, color: rgb(0.5, 0.5, 0.5) });
     if (h.anulada === 'S') {
       pg.drawText('ANULADO', { x: 150, y: 380, size: 80, font: fB, color: rgb(0.8, 0, 0), opacity: 0.25, rotate: PDFLib.degrees(35) });
     }
