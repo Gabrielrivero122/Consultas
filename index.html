@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -321,13 +321,88 @@ const DOMINIO = '@lopedis.local';
 const aEmail = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u + DOMINIO; };
 const aUsuario = m => (m || '').endsWith(DOMINIO) ? m.slice(0, -DOMINIO.length) : (m || '');
 
+let conGoma = false;   // true mientras se entra con usuario y clave: muestra el efecto de la goma
 async function entrar() {
   $('login-msg').textContent = '';
+  conGoma = true;
   const { error: e } = await sb.auth.signInWithPassword({ email: aEmail($('email').value), password: $('clave').value });
   if (!e) { try { localStorage.setItem('ultimo_usuario', $('email').value.trim()); } catch (x) {} }
+  if (e) conGoma = false;
   if (e) $('login-msg').textContent = e.message === 'Invalid login credentials' ? 'Usuario o clave incorrectos.' : 'No se pudo entrar: ' + e.message;
 }
 async function salir() { await sb.auth.signOut(); }
+
+// ---------- efecto de entrada: una goma borra el recuadro del login ----------
+const GOMA_SVG = `<svg viewBox="0 0 80 34" width="80" height="34"><g transform="rotate(-18 40 17)">
+  <rect x="4" y="6" width="72" height="22" rx="4" fill="#1e4fa3"/><rect x="4" y="6" width="38" height="22" rx="4" fill="#e53935"/>
+  <rect x="38" y="6" width="6" height="22" fill="#e53935"/><rect x="4" y="6" width="72" height="5" rx="3" fill="#fff" opacity=".25"/>
+  <rect x="4" y="6" width="72" height="22" rx="4" fill="none" stroke="#3a1a1a" stroke-opacity=".35"/></g></svg>`;
+
+function animarGoma() {
+  return new Promise(listo => {
+    const card = $('login');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || card.hidden) return listo();
+    const r = card.getBoundingClientRect(), W = innerWidth, H = innerHeight;
+    // Fondo (imagen + velo) dibujado igual que en pantalla, para "descubrirlo" donde pasa la goma
+    const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+    const b = bg.getContext('2d');
+    const img = new Image();
+    img.onerror = () => listo();
+    img.onload = () => {
+      const s = Math.max(W / img.width, H / img.height);
+      b.drawImage(img, (W - img.width * s) / 2, (H - img.height * s) / 2, img.width * s, img.height * s);
+      b.fillStyle = 'rgba(0,0,0,.25)'; b.fillRect(0, 0, W, H);
+      const pad = 12, w = r.width + 2 * pad, hh = r.height + 2 * pad, dpr = devicePixelRatio || 1;
+      const cv = document.createElement('canvas');
+      cv.width = w * dpr; cv.height = hh * dpr;
+      Object.assign(cv.style, { position: 'fixed', left: (r.left - pad) + 'px', top: (r.top - pad) + 'px', width: w + 'px', height: hh + 'px', zIndex: 200, pointerEvents: 'none' });
+      const c = cv.getContext('2d'); c.scale(dpr, dpr);
+      const pat = c.createPattern(bg, 'no-repeat');
+      pat.setTransform(new DOMMatrix().translate(-(r.left - pad), -(r.top - pad)));
+      c.strokeStyle = pat; c.lineWidth = 48; c.lineCap = 'round'; c.lineJoin = 'round';
+      const goma = document.createElement('div');
+      goma.innerHTML = GOMA_SVG;
+      Object.assign(goma.style, { position: 'fixed', zIndex: 201, pointerEvents: 'none', filter: 'drop-shadow(3px 4px 3px rgba(0,0,0,.35))' });
+      document.body.append(cv, goma);
+      // Recorrido en diagonal (zigzag a 45°), desde la esquina de arriba a la izquierda
+      const pts = []; let ida = true;
+      const x0 = -10, y0 = -10, x1 = w + 10, y1 = hh + 10;
+      for (let k = x0 + y0 + 24; k < x1 + y1 + 24; k += 34 * Math.SQRT2) {   // líneas x + y = k
+        const a = [Math.max(x0, k - y1), 0], z = [Math.min(x1, k - y0), 0];
+        a[1] = k - a[0]; z[1] = k - z[0];                                       // a: abajo-izquierda, z: arriba-derecha
+        if (ida) pts.push(a, z); else pts.push(z, a);
+        ida = !ida;
+      }
+      const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+      const L = seg.reduce((a, x) => a + x, 0), DUR = 3700;   // + 0,3 s de salida = 4 segundos
+      let t0 = null, ultimo = pts[0];
+      const punto = d => {
+        for (let i = 0; i < seg.length; i++) {
+          if (d <= seg[i]) { const k = d / seg[i]; return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k]; }
+          d -= seg[i];
+        }
+        return pts[pts.length - 1];
+      };
+      const paso = ts => {
+        if (t0 === null) t0 = ts;
+        const p = Math.min(1, (ts - t0) / DUR);
+        const ahora = punto(p * L);
+        c.beginPath(); c.moveTo(ultimo[0], ultimo[1]); c.lineTo(ahora[0], ahora[1]); c.stroke();
+        ultimo = ahora;
+        const temblor = Math.sin(ts / 35) * 4;
+        goma.style.left = (r.left - pad + ahora[0] - 40) + 'px';
+        goma.style.top = (r.top - pad + ahora[1] - 17) + 'px';
+        goma.style.transform = `rotate(${temblor}deg)`;
+        if (p < 1) return requestAnimationFrame(paso);
+        card.style.visibility = 'hidden';
+        goma.style.transition = 'opacity .25s, transform .25s'; goma.style.opacity = 0; goma.style.transform = 'translateY(-20px)';
+        setTimeout(() => { cv.remove(); goma.remove(); card.style.visibility = ''; listo(); }, 280);
+      };
+      requestAnimationFrame(paso);
+    };
+    img.src = FONDO;
+  });
+}
 $('clave').addEventListener('keydown', e => { if (e.key === 'Enter') entrar(); });
 $('email').addEventListener('keydown', e => { if (e.key === 'Enter') $('clave').focus(); });
 // Recordar el último usuario (la clave nunca se guarda)
@@ -338,6 +413,7 @@ sb.auth.getSession().then(({ data }) => mostrar(data.session));
 
 let iniciado = false;
 function mostrar(sesion) {
+  if (sesion && conGoma) { conGoma = false; animarGoma().then(() => mostrar(sesion)); return; }
   $('login').hidden = !!sesion;
   document.body.classList.toggle('adentro', !!sesion);
   if (!sesion) { $('clave').value = ''; setTimeout(() => ($('email').value ? $('clave') : $('email')).focus(), 0); }
