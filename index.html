@@ -81,6 +81,12 @@
   #velo { position: fixed; inset: 0; z-index: -1; background: rgba(0, 0, 0, .25); transition: background .3s; }
   body.adentro #velo { background: rgba(242, 244, 247, .85); }
   #login { position: relative; background: #eceef1 !important; }
+  .btn-pdf { background: #d32f2f; } .btn-pdf:hover { background: #b71c1c; }
+  .btn-wsp { background: #25d366; } .btn-wsp:hover { background: #1ebe57; }
+  .btn-pdf, .btn-wsp { display: inline-flex; align-items: center; gap: 6px; font-weight: bold; }
+  .ico { width: 20px; height: 20px; }
+  tr.venc td { background: #fff3e0; }
+  tr.venc30 td { background: #ffe0e0; color: #b00000; font-weight: bold; }
   .chip { display: inline-block; background: #e3f0e3; border-radius: 12px; padding: 3px 10px; margin: 2px; }
   #login { max-width: 360px; margin: 80px auto; background: #fff; padding: 28px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
   #login h1 { font-size: 20px; color: #1f4e79; margin-top: 0; }
@@ -114,6 +120,7 @@
     <button data-tab="stock">Stock y precios</button>
     <button data-tab="comprobantes">Comprobantes</button>
     <button data-tab="saldos">Saldos de clientes</button>
+    <button data-tab="cobrar">Facturas a cobrar</button>
   </nav>
   <main>
 
@@ -186,7 +193,7 @@
         <label>Tipo</label>
         <select id="c-tipo">
           <option value="">Todos</option>
-          <option value="1">Factura / Presupuesto</option>
+          <option value="1" selected>Factura / Presupuesto</option>
           <option value="2">Nota de crédito</option>
           <option value="4">Recibo</option>
         </select>
@@ -207,6 +214,13 @@
       </div>
       <div id="d-msg" class="msg"></div>
       <div id="d-res"></div>
+    </section>
+
+    <!-- ---------- FACTURAS A COBRAR ---------- -->
+    <section id="cobrar">
+      <div id="f-msg" class="msg"></div>
+      <div id="f-res"></div>
+      <div id="f-det"></div>
     </section>
 
   </main>
@@ -314,6 +328,7 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   b.classList.add('activa');
   $(b.dataset.tab).classList.add('activa');
   try { localStorage.setItem('pestana', b.dataset.tab); } catch (x) {}
+  if (b.dataset.tab === 'cobrar' && iniciado) facturasACobrar();   // se actualiza cada vez que se abre
 });
 // Volver a la última pestaña usada
 try { const p = localStorage.getItem('pestana'); const b = p && document.querySelector(`nav button[data-tab="${p}"]`); if (b) b.click(); } catch (x) {}
@@ -411,6 +426,7 @@ function iniciar() {
   $('d-hasta').value = iso(hoy);
   actualizado();
   cargarRubros();
+  if ($('cobrar').classList.contains('activa')) facturasACobrar();
   try {
     const u = $('usuario').textContent || '';
     const v = localStorage.getItem('stock_cero_' + u); if (v !== null) $('s-cero').checked = v === '1';
@@ -748,15 +764,16 @@ async function mostrarLista(data) {
     '<div class="info">Variedad = cantidad de productos distintos. En los totales, productos distintos entre todos los comprobantes de ese tipo.</div>';
 }
 
-async function verComprobante(i) {
-  const c = listaComp[i];
-  $('c-det').innerHTML = '<div class="info">Cargando...</div>';
+// lista y destino opcionales: los usa también "Facturas a cobrar"
+async function verComprobante(i, lista = listaComp, destino = 'c-det') {
+  const c = lista[i];
+  $(destino).innerHTML = '<div class="info">Cargando...</div>';
   const { data: cab } = await sb.from('ventas_cab').select('*')
     .eq('tipodocum', c.tipodocum).eq('letra', c.letra).eq('numfactu', c.numfactu).limit(1);
   const { data: det, error: e } = await sb.from('ventas_det').select('*')
     .eq('tipodocum', c.tipodocum).eq('letra', c.letra).eq('numfactu', c.numfactu).order('linea');
   if (e) return error('c-msg', e);
-  if (!det.length) { $('c-det').innerHTML = '<div class="aviso">El comprobante ' + nroComp(c.numfactu) + ' no tiene renglones cargados.</div>'; return; }
+  if (!det.length) { $(destino).innerHTML = '<div class="aviso">El comprobante ' + nroComp(c.numfactu) + ' no tiene renglones cargados.</div>'; return; }
   // Unidades por bulto (PESO) de cada artículo
   const codigos = [...new Set(det.map(d => d.concepto).filter(Boolean))];
   const upb = new Map();
@@ -766,14 +783,23 @@ async function verComprobante(i) {
   }
   const h = cab[0] || c;
   let total = 0;
+  const renglones = [];
   const filas = det.map(d => {
     const peso = upb.get(d.concepto) || 1;
     const imp = Number(d.cantidad) * Number(d.precio_unitario) * peso * (1 - Number(d.dto || 0) / 100);
     total += imp;
+    renglones.push({ codigo: d.concepto || '', cantidad: Number(d.cantidad), detalle: d.descripcion || '',
+                     unitario: Number(d.precio_unitario), dto: Number(d.dto || 0), total: imp });
     return `<tr><td>${esc(d.concepto)}</td><td>${esc(d.descripcion)}</td><td class="n">${ent(d.cantidad)}</td>
       <td class="n">${num(d.precio_unitario)}</td><td class="n">${Number(d.dto) ? num(d.dto, 2) + '%' : ''}</td><td class="n">${num(imp)}</td></tr>`;
   }).join('');
-  $('c-det').innerHTML = `<div class="cabcomp">
+  compActual = { h, renglones, subtotal: total, msg: 'pdf-msg-' + destino };
+  $(destino).innerHTML = `<div class="fila" style="margin-top:12px">
+      <button class="btn-pdf" onclick="pdfComprobante('descargar')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M6 2h9l5 5v15H6z"/><path fill="#c62828" d="M15 2v5h5"/><text x="13" y="18" font-size="6.5" font-weight="bold" text-anchor="middle" fill="#c62828" font-family="Arial">PDF</text></svg> Descargar PDF</button>
+      ${navigator.canShare ? '<button class="btn-wsp" onclick="pdfComprobante(\'compartir\')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="#25a244" d="M8.5 8.5c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.6 1.1 1.6 2 2.7 2.6.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.5-.6.4-1.5.6-2.6.2a10 10 0 0 1-5.4-5c-.5-1.2-.4-2.4.3-3.2z"/></svg> Compartir (WhatsApp)</button>' : ''}
+      <span id="pdf-msg-${destino}" class="info"></span>
+    </div>
+    <div class="cabcomp">
       <b>${TIPOS[h.tipodocum] || h.tipodocum} ${nroComp(h.numfactu)}</b>${h.anulada === 'S' ? ' — <b style="color:#b00020">ANULADA</b>' : ''}
       — Fecha: ${fecha(h.fecha)}<br>
       Cliente: <b>${esc(h.nombre)}</b> (${h.cliente})${h.cuit ? ' — CUIT ' + esc(h.cuit) : ''}<br>
@@ -783,7 +809,174 @@ async function verComprobante(i) {
       ${filas}
       <tr class="total"><td colspan="5">Total del comprobante</td><td class="n">${num(h.montot)}</td></tr>
     </table>`;
-  $('c-det').scrollIntoView({ behavior: 'smooth' });
+  $(destino).scrollIntoView({ behavior: 'smooth' });
+}
+
+// ================== PDF DEL COMPROBANTE (igual que el del bot) ==================
+// Usa comprobante-datos.js (template y logo, junto a la página) y pdf-lib.
+let compActual = null;
+const PDF_FRASE = 'La mitad de lo que separa a los emprendedores exitosos de los no exitosos es pura perseverancia > Steve Jobs';
+const FILAS_POR_HOJA = 40;
+
+// Carga un .js (funciona también abriendo la página desde la PC con doble clic)
+function cargarScript(src, yaEsta, msgError) {
+  if (yaEsta()) return Promise.resolve();
+  return new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => mal(new Error(msgError));
+    document.head.appendChild(s);
+  });
+}
+
+function cargarPdfLib() {
+  if (window.PDFLib) return Promise.resolve();
+  return new Promise((ok, mal) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+    s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar el generador de PDF'));
+    document.head.appendChild(s);
+  });
+}
+
+async function armarPdf(c) {
+  await cargarPdfLib();
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  await cargarScript('comprobante-datos.js', () => window.COMP_TEMPLATE, 'Falta el archivo comprobante-datos.js junto a la página');
+  const deB64 = s => Uint8Array.from(atob(s), ch => ch.charCodeAt(0));
+  const tplBytes = deB64(window.COMP_TEMPLATE), logoBytes = deB64(window.COMP_LOGO);
+  const tpl = await PDFDocument.load(tplBytes);
+  const doc = await PDFDocument.create();
+  const fN = await doc.embedFont(StandardFonts.Helvetica);
+  const fB = await doc.embedFont(StandardFonts.HelveticaBold);
+  const logo = await doc.embedPng(logoBytes);
+  const negro = rgb(0, 0, 0);
+  const limpio = s => String(s ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');   // solo caracteres que el PDF puede escribir
+  const H = 842;
+  // t = posición "top" medida desde arriba (como en el PDF original); se pasa a la línea de base
+  const txt = (pg, s, x, t, size, bold, alinear) => {
+    s = limpio(s); const f = bold ? fB : fN;
+    const w = f.widthOfTextAtSize(s, size);
+    const xx = alinear === 'der' ? x - w : alinear === 'centro' ? x - w / 2 : x;
+    pg.drawText(s, { x: xx, y: H - t - size * 0.788, size, font: f, color: negro });
+  };
+  const cortar = (s, ancho, size) => { s = limpio(s); while (s && fN.widthOfTextAtSize(s, size) > ancho) s = s.slice(0, -1); return s; };
+  const n2 = v => Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const cant = v => Number.isInteger(Number(v)) ? String(Number(v)) : n2(v);
+  const p5 = v => String(Math.trunc(Number(v || 0))).padStart(5, '0');
+
+  const h = c.h;
+  const titulo = h.tipodocum === 2 ? 'Nota de Crédito' : 'Presupuesto';
+  const numero = nroComp(h.numfactu);
+  const loc = [h.cp ? '(' + h.cp + ')' : '', h.localidad || ''].filter(Boolean).join(' ');
+  const domicilio = [h.direccion, loc, 'BUENOS AIRES'].filter(Boolean).join(' - ');
+  const hojas = Math.max(1, Math.ceil(c.renglones.length / FILAS_POR_HOJA));
+
+  for (let hoja = 0; hoja < hojas; hoja++) {
+    const [pg] = await doc.copyPages(tpl, [0]);
+    doc.addPage(pg);
+    // ---- encabezado
+    pg.drawImage(logo, { x: 60, y: H - 35 - 40, width: 140, height: 40 });
+    txt(pg, 'X', 304, 33.5, 26, true);
+    txt(pg, 'Cod. 999', 297, 59.5, 7);
+    txt(pg, 'On-Line  WhatsApp  11.4998.6375', 65, 86.7, 8);
+    txt(pg, 'Condición frente al IVA:No Especificada', 65, 122.7, 8);
+    txt(pg, titulo, 368, 34.9, 14, true);
+    txt(pg, numero, 368, 52.1, 15, true);
+    txt(pg, fecha(h.fecha), 473, 74.5, 12);
+    txt(pg, 'C.U.I.T.: 99-99999999-9', 368, 98.7, 8);
+    txt(pg, 'Ingresos Brutos: 99-99999999-9', 368, 110.7, 8);
+    txt(pg, 'Inicio de Actividades: 01/01/25', 368, 122.7, 8);
+    txt(pg, 'Razón Social: ' + (h.nombre || ''), 65, 142.7, 8);
+    txt(pg, 'Cuenta: ' + p5(h.cliente), 560.5, 142.7, 8, false, 'der');
+    txt(pg, cortar('Domicilio: ' + domicilio, 340, 8), 65, 158.7, 8);
+    txt(pg, 'C.U.I.T.:', 411.3, 158.7, 8);
+    txt(pg, h.cuit || '', 448, 158.7, 8);
+    txt(pg, 'V: ' + p5(h.vendedor), 560, 158.7, 8, false, 'der');
+    txt(pg, 'Condición de Venta: ' + (h.condicion || 'No Especificada'), 65, 174.7, 8);
+    txt(pg, 'Condición de IVA: Consumidor Final', 378, 174.7, 8);
+    if (hojas > 1) txt(pg, `Hoja ${hoja + 1} de ${hojas}`, 560, 182.7, 7, false, 'der');
+    // ---- renglones
+    c.renglones.slice(hoja * FILAS_POR_HOJA, (hoja + 1) * FILAS_POR_HOJA).forEach((r, i) => {
+      const t = 209.7 + i * 13;
+      txt(pg, cortar(r.codigo, 55, 8), 64, t, 8);
+      txt(pg, cant(r.cantidad), 137, t, 8, false, 'der');
+      txt(pg, cortar(r.detalle, 285, 8), 150, t, 8);
+      txt(pg, n2(r.unitario), 476, t, 8, false, 'der');
+      if (r.dto) txt(pg, n2(r.dto), 506, t, 8, false, 'der');
+      txt(pg, n2(r.total), 565, t, 8, false, 'der');
+    });
+    // ---- pie
+    if (hoja < hojas - 1) {
+      txt(pg, 'Continúa en la hoja siguiente...', 66, 742.1, 10);
+    } else {
+      txt(pg, PDF_FRASE, 66, 742.1, 10);
+      txt(pg, n2(c.subtotal), 123, 773.7, 8, false, 'der');
+      [[174.1, 177.7], [236, 240.7], [296, 296.7], [440.1, 443.7]].forEach(([xi, xg]) => {
+        txt(pg, 'Impuesto', xi, 762.7, 8); txt(pg, '-----------', xg, 773.7, 8);
+      });
+      txt(pg, n2(c.subtotal), 395, 773.7, 8, false, 'der');
+      txt(pg, n2(h.montot), 559, 771.3, 11, true, 'der');
+    }
+    txt(pg, 'ORIGINAL', 323.85, 788.1, 10, false, 'centro');
+    if (h.anulada === 'S') {
+      pg.drawText('ANULADO', { x: 150, y: 380, size: 80, font: fB, color: rgb(0.8, 0, 0), opacity: 0.25, rotate: PDFLib.degrees(35) });
+    }
+  }
+  return await doc.save();
+}
+
+async function pdfComprobante(accion) {
+  if (!compActual) return;
+  const h = compActual.h;
+  const titulo = h.tipodocum === 2 ? 'Nota_de_Credito' : 'Presupuesto';
+  const nom = String(h.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const archivo = `${titulo}_${nroComp(h.numfactu)}_${nom}.pdf`;
+  $(compActual.msg).textContent = 'Generando PDF...';
+  try {
+    const bytes = await armarPdf(compActual);
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const file = new File([blob], archivo, { type: 'application/pdf' });
+    if (accion === 'compartir' && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: archivo });
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = archivo; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    }
+    $(compActual.msg).textContent = '';
+  } catch (e) {
+    $(compActual.msg).textContent = e.name === 'AbortError' ? '' : 'No se pudo generar el PDF: ' + e.message;
+  }
+}
+
+// ================== FACTURAS A COBRAR ==================
+let listaCobrar = [];
+async function facturasACobrar() {
+  error('f-msg'); $('f-res').innerHTML = '<div class="info">Buscando...</div>';
+  const { data, error: e } = await traerTodo(() => sb.rpc('facturas_a_cobrar'));
+  if (e) { $('f-res').innerHTML = ''; return error('f-msg', e); }
+  if (!data.length) { $('f-res').innerHTML = '<div class="aviso">No hay facturas a cobrar.</div>'; return; }
+  const hoyD = new Date(iso(new Date()) + 'T00:00:00');
+  const dias = v => Math.round((hoyD - new Date(v + 'T00:00:00')) / 86400000);   // días pasados del vencimiento
+  $('f-det').innerHTML = '';
+  const filas = data.map(f => ({ ...f, d: dias(f.vence) }))
+    .sort((a, b) => b.d - a.d || a.numfactu - b.numfactu);                      // la más vencida primero
+  let total = 0, vencido = 0, cantVenc = 0;
+  filas.forEach(f => { total += Number(f.saldo); if (f.d > 0) { vencido += Number(f.saldo); cantVenc++; } });
+  const clase = d => d > 30 ? 'venc30' : d > 0 ? 'venc' : '';
+  $('f-res').innerHTML = `<button class="sec" id="f-xls">Exportar a Excel</button>
+    <table><tr><th>Fecha factura</th><th>Fecha vto.</th><th>Cliente</th><th>Nombre</th><th class="n">Importe</th><th class="n">Días</th><th></th></tr>` +
+    filas.map((f, i) => `<tr class="${clase(f.d)}" title="Factura ${nroComp(f.numfactu)}${Number(f.m_cancel) ? ' — total ' + num(f.montot) + ', pagado a cuenta ' + num(f.m_cancel) : ''}">
+      <td>${fecha(f.fecha)}</td><td>${fecha(f.vence)}</td><td class="n">${f.cliente}</td><td>${esc(f.nombre)}</td>
+      <td class="n">${num(f.saldo)}</td><td class="n">${f.d > 0 ? f.d : '-----'}</td>
+      <td><button class="link" onclick="verComprobante(${i}, listaCobrar, 'f-det')">ver</button></td></tr>`).join('') +
+    `<tr class="total venc"><td colspan="4">VENCIDO (${cantVenc} facturas)</td><td class="n">${num(vencido)}</td><td></td><td></td></tr>
+     <tr class="total"><td colspan="4">A VENCER (${filas.length - cantVenc} facturas)</td><td class="n">${num(total - vencido)}</td><td></td><td></td></tr>
+     <tr class="total"><td colspan="4">TOTAL A COBRAR (${filas.length} facturas)</td><td class="n">${num(total)}</td><td></td><td></td></tr></table>`;
+  listaCobrar = filas;
+  $('f-xls').onclick = () => descargarCSV('Facturas a cobrar ' + iso(new Date()),
+    ['Fecha factura', 'Fecha vto.', 'Cliente', 'Nombre', 'Factura', 'Importe', 'Días'],
+    filas.map(f => [fecha(f.fecha), fecha(f.vence), f.cliente, f.nombre, nroComp(f.numfactu), Number(f.saldo), f.d > 0 ? f.d : '']));
 }
 
 // ================== SALDOS ==================
