@@ -74,8 +74,9 @@
     nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 8px 8px 0; }
     nav::-webkit-scrollbar { display: none; }
     nav button { white-space: nowrap; flex: 0 0 auto; }
-    section .btn-xls { position: static; margin-bottom: 8px; }
-    .resumen { position: static; width: auto; transform: none; margin: 4px 0 12px; }
+    body section .btn-xls { position: static; margin-bottom: 8px; }
+    body #unidades .resumen { position: relative; right: auto; top: auto; width: auto; transform: none; margin: 16px 0 4px; }
+    body #unidades.activa { display: flex; flex-direction: column; } body #unidades .resumen { order: 99; }   /* celular: la nota al final del listado */
   }
   .user-cel { display: none; }
   #avatar { width: 36px; height: 36px; border-radius: 50%; padding: 0; background: #ffd600; color: #1f4e79; font-size: 18px; font-weight: bold; border: 2px solid #fff; }
