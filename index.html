@@ -1,4 +1,4 @@
-<<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="utf-8">
@@ -50,7 +50,7 @@
   .lista div { padding: 3px 4px; }
   .lista div:hover { background: #eef3f9; }
   .elegido { background: #e3f0e3; padding: 6px 10px; border-radius: 4px; }
-  #u-cli .elegido { background: #fde8e8; color: #c00000; font-weight: bold; }
+  #u-cli .elegido { background: #d32f2f; color: #fff; font-weight: bold; }
   .msg { color: #b00020; margin: 8px 0; }
   .info { color: #555; margin: 8px 0; }
   .aviso { background: #fff4ce; border: 1px solid #e0c060; color: #6b5300; padding: 8px 12px; border-radius: 4px; margin: 8px 0; font-weight: bold; }
@@ -74,6 +74,8 @@
     nav { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding: 8px 8px 0; }
     nav::-webkit-scrollbar { display: none; }
     nav button { white-space: nowrap; flex: 0 0 auto; }
+    section .btn-xls { position: static; margin-bottom: 8px; }
+    .resumen { position: static; width: auto; transform: none; margin: 4px 0 12px; }
   }
   .user-cel { display: none; }
   #avatar { width: 36px; height: 36px; border-radius: 50%; padding: 0; background: #ffd600; color: #1f4e79; font-size: 18px; font-weight: bold; border: 2px solid #fff; }
@@ -106,6 +108,26 @@
   .titulo .letras span { display: inline-block; transform: rotate(var(--r)); text-shadow: 2px 2px 0 #0d2b45, -1px -1px 0 #0d2b45, 1px -1px 0 #0d2b45, -1px 1px 0 #0d2b45; }
   .titulo .rulos { position: absolute; left: 100%; top: 50%; transform: translateY(-25%); margin-left: 2px; width: 96px; height: 32px; filter: drop-shadow(1px 1px 0 #0d2b45); }
   .titulo .lapiz { width: 66px; height: 17px; transform: rotate(-12deg); }
+  .btn-xls { display: inline-flex; align-items: center; gap: 8px; background: #217346; font-weight: bold; padding: 6px 14px;
+             border: 1px solid #185c37; box-shadow: 0 2px 4px rgba(0,0,0,.25); }
+  .btn-xls:hover { background: #185c37; }
+  /* En la PC, Exportar a Excel va arriba a la derecha del recuadro (no ocupa un renglón) */
+  section { position: relative; }
+  section .btn-xls { position: absolute; top: 16px; right: 18px; z-index: 2; }
+  .ico-xls { width: 26px; height: 26px; }
+  .resumen { position: absolute; right: 120px; top: 110px; width: 270px; background: #fff59d; color: #3e2723;
+             border-radius: 4px; padding: 12px 16px 14px; box-shadow: 3px 4px 10px rgba(0,0,0,.25); transform: rotate(1.2deg); z-index: 1; }
+  .resumen::before { content: ''; position: absolute; top: -9px; left: 50%; width: 70px; height: 18px; margin-left: -35px;
+             background: rgba(255,255,255,.55); transform: rotate(-3deg); box-shadow: 0 1px 2px rgba(0,0,0,.1); }
+  .resumen-tit { font-family: 'Chewy', 'Comic Sans MS', cursive; font-size: 24px; color: #1f4e79; display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .lapiz-mini { width: 40px; height: 11px; transform: rotate(-15deg); }
+  .resumen-fila { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px dashed rgba(62,39,35,.25); }
+  .resumen-fila span { color: #6d4c41; }
+  .resumen-fila b { text-align: right; }
+  .resumen-sep { height: 8px; }
+  .resumen-tot { margin-top: 8px; font-weight: bold; color: #1f4e79; text-align: center; }
+  .resumen[hidden] { display: none; }
+  @media (min-width: 701px) { #unidades.con-resumen #u-res { margin-right: 420px; } #unidades.con-resumen { min-height: 380px; } }
   .chip { display: inline-block; background: #e3f0e3; border-radius: 12px; padding: 3px 10px; margin: 2px; }
   #login { max-width: 360px; margin: 80px auto; background: #fff; padding: 28px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
   #login h1 { font-size: 20px; color: #1f4e79; margin-top: 0; }
@@ -153,6 +175,15 @@
 
     <!-- ---------- UNIDADES VENDIDAS ---------- -->
     <section id="unidades" class="activa">
+      <div id="u-resumen" class="resumen" hidden>
+        <div class="resumen-tit"><svg class="lapiz-mini" viewBox="0 0 64 16" aria-hidden="true"><rect x="6" y="3" width="44" height="10" rx="1" fill="#ffd600" stroke="#5d4037" stroke-width="1"/><rect x="2" y="3" width="6" height="10" rx="1.5" fill="#ff80ab" stroke="#5d4037" stroke-width="1"/><rect x="8" y="3" width="3" height="10" fill="#bdbdbd"/><path d="M50 3 L62 8 L50 13 Z" fill="#ffe0b2" stroke="#5d4037" stroke-width="1"/><path d="M58.5 6.5 L62 8 L58.5 9.5 Z" fill="#37474f"/></svg> Resumen informe</div>
+        <div class="resumen-fila"><span>Cliente</span><b id="ur-cli">Todos</b></div>
+        <div class="resumen-fila"><span>Producto</span><b id="ur-prod">Todos</b></div>
+        <div class="resumen-sep"></div>
+        <div class="resumen-fila"><span>Desde</span><b id="ur-desde"></b></div>
+        <div class="resumen-fila"><span>Hasta</span><b id="ur-hasta"></b></div>
+        <div id="ur-tot" class="resumen-tot"></div>
+      </div>
       <div id="u-cli"></div>
       <div class="fila">
         <label>Productos</label>
@@ -596,10 +627,11 @@ async function consultarUnidades() {
   const desde = $('u-desde').value, hasta = $('u-hasta').value;
   const txt = $('u-prod-txt').value.trim();
   if (!cli) {
-    if (!txt) { $('u-res').innerHTML = '<div class="aviso">Elegí un cliente, o escribí un producto para ver el resumen por cliente.</div>'; return; }
+    if (!txt) { ocultarResumenU(); $('u-res').innerHTML = '<div class="aviso">Elegí un cliente, o escribí un producto para ver el resumen por cliente.</div>'; return; }
     return resumenPorCliente(txt, desde, hasta);
   }
-  const titulo = `<p><b>${esc(cli.nombre)}</b> — ${txt ? 'productos con "' + esc(txt) + '" — ' : ''}del ${fecha(desde)} al ${fecha(hasta)}</p>`;
+  const titulo = '';   // los datos del pedido van en la nota "Resumen informe"
+  ocultarResumenU();   // la nota aparece solo si hay resultados
 
   // Productos: todos los que coinciden con el texto; si no hay texto, todos los vendidos
   let codigos = [];
@@ -622,8 +654,9 @@ async function consultarUnidades() {
 
   let tu = 0, ti = 0;
   filas.forEach(r => { tu += Math.round(Number(r.unidades)); ti += Number(r.importe); });
+  resumenU(cli, txt, desde, hasta, `${filas.length} productos · ${ent(tu)} unidades<br>$ ${num(ti)}`);
   $('u-res').innerHTML = titulo +
-    `<button class="sec" id="u-xls">Exportar a Excel</button>
+    `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
      <table class="unid"><tr><th class="n">Cantidad</th><th>Descripción</th><th class="n">Importe</th></tr>` +
     filas.map(r => `<tr><td class="n">${ent(r.unidades)}</td><td>${esc(r.descripcion)}</td><td class="n">${num(r.importe)}</td></tr>`).join('') +
     `<tr class="total"><td class="n">${ent(tu)}</td><td>TOTAL (${filas.length} productos)</td><td class="n">${num(ti)}</td></tr></table>`;
@@ -632,9 +665,23 @@ async function consultarUnidades() {
     [...filas.map(r => [Math.round(r.unidades), r.descripcion, Number(r.importe)]), [tu, 'TOTAL', ti]]);
 }
 
+// Nota "Resumen informe" de Unidades vendidas
+function resumenU(cli, txt, desde, hasta, totHtml) {
+  $('ur-cli').textContent = cli ? cli.nombre : 'Todos';
+  $('ur-prod').textContent = txt || 'Todos';
+  $('ur-desde').textContent = fecha(desde);
+  $('ur-hasta').textContent = fecha(hasta);
+  $('ur-tot').innerHTML = totHtml || '';
+  $('u-resumen').hidden = false;
+  $('unidades').classList.add('con-resumen');
+}
+
+function ocultarResumenU() { $('u-resumen').hidden = true; $('unidades').classList.remove('con-resumen'); }
+
 // Sin cliente y con producto: unidades de los productos encontrados, por cliente
 async function resumenPorCliente(txt, desde, hasta) {
-  const titulo = `<p>Todos los clientes — productos con "<b>${esc(txt)}</b>" — del ${fecha(desde)} al ${fecha(hasta)}</p>`;
+  const titulo = '';
+  ocultarResumenU();   // la nota aparece solo si hay resultados
   $('u-res').innerHTML = '<div class="info">Buscando...</div>';
   const { data: arts, error: e1 } = await traerTodo(await armadorArticulos(txt, 'codigo'));
   if (e1) { $('u-res').innerHTML = ''; return error('u-msg', e1); }
@@ -645,6 +692,7 @@ async function resumenPorCliente(txt, desde, hasta) {
     .sort((x, y) => String(x.descripcion).localeCompare(String(y.descripcion)) || y.u - x.u);
   if (!filas.length) { $('u-res').innerHTML = titulo + '<div class="aviso">No hay ventas de productos con "' + esc(txt) + '" en ese período.</div>'; return; }
   let html = '', total = 0, sub = 0, cant = 0, prod = null;
+  resumenU(null, txt, desde, hasta, `${new Set(filas.map(r => r.codigo)).size} productos · ${new Set(filas.map(r => r.cliente)).size} clientes<br>${ent(filas.reduce((a, r) => a + r.u, 0))} unidades`);
   const cerrar = () => { if (prod !== null && cant > 1) html += `<tr class="total"><td class="n">${ent(sub)}</td><td colspan="2">Subtotal ${esc(prod)}</td></tr>`; };
   filas.forEach(r => {
     if (r.descripcion !== prod) { cerrar(); prod = r.descripcion; sub = 0; cant = 0; }
@@ -652,7 +700,7 @@ async function resumenPorCliente(txt, desde, hasta) {
     html += `<tr><td class="n">${ent(r.u)}</td><td>${esc(r.descripcion)}</td><td>${esc(r.nombre)} (${r.cliente})</td></tr>`;
   });
   cerrar();
-  $('u-res').innerHTML = titulo + `<button class="sec" id="u-xls">Exportar a Excel</button>
+  $('u-res').innerHTML = titulo + `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
     <table class="unid nosort"><tr><th class="n">Cantidad</th><th>Producto</th><th>Cliente</th></tr>${html}
     <tr class="total"><td class="n">${ent(total)}</td><td colspan="2">TOTAL GENERAL</td></tr></table>`;
   $('u-xls').onclick = () => descargarCSV('Ventas por cliente ' + txt, ['Cantidad', 'Producto', 'Cliente', 'Nro. cliente'],
@@ -1081,7 +1129,7 @@ async function facturasACobrar() {
   let total = 0, vencido = 0, cantVenc = 0;
   filas.forEach(f => { total += Number(f.saldo); if (f.d > 0) { vencido += Number(f.saldo); cantVenc++; } });
   const clase = d => d > 30 ? 'venc30' : d > 0 ? 'venc' : '';
-  $('f-res').innerHTML = `<button class="sec" id="f-xls">Exportar a Excel</button>
+  $('f-res').innerHTML = `<button class="btn-xls" id="f-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
     <table><tr><th>Fecha factura</th><th>Fecha vto.</th><th>Cliente</th><th>Nombre</th><th class="n">Importe</th><th class="n">Días</th><th></th></tr>` +
     filas.map((f, i) => `<tr class="${clase(f.d)}" title="Factura ${nroComp(f.numfactu)}${Number(f.m_cancel) ? ' — total ' + num(f.montot) + ', pagado a cuenta ' + num(f.m_cancel) : ''}">
       <td>${fecha(f.fecha)}</td><td>${fecha(f.vence)}</td><td class="n">${f.cliente}</td><td>${esc(f.nombre)}</td>
@@ -1124,7 +1172,7 @@ async function saldosTodos() {
   let total = 0;
   lista.forEach(r => total += Number(r.saldo));
   $('d-res').innerHTML = `<p>Clientes con saldo hasta el ${fecha($('d-hasta').value)}: <b>${lista.length}</b></p>
-    <button class="sec" id="d-xls">Exportar a Excel</button>
+    <button class="btn-xls" id="d-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
     <table><tr><th>Nro.</th><th>Cliente</th><th class="n">Saldo</th></tr>` +
     lista.map(r => `<tr><td>${r.cliente}</td><td>${esc(r.nombre)}</td><td class="n">${num(r.saldo)}</td></tr>`).join('') +
     `<tr class="total"><td colspan="2">TOTAL</td><td class="n">${num(total)}</td></tr></table>`;
