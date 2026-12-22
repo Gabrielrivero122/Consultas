@@ -29,7 +29,10 @@
   section { background: #fff; border-radius: 8px; padding: 18px; display: none; }
   section.activa { display: block; }
   .fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
-  label { font-weight: bold; min-width: 90px; }
+  label { font-weight: bold; }
+  .fila { gap: 8px; }
+  .fila > label:first-child { min-width: 74px; }     /* la primera etiqueta alinea la columna; las del medio quedan pegadas a su campo */
+  .fila > label:not(:first-child) { margin-left: 10px; }
   input, select { padding: 7px; border: 1px solid #aab; border-radius: 4px; font-size: 15px; }
   input[type=text] { width: 300px; }
   button { padding: 7px 14px; border: none; border-radius: 4px; background: #1f4e79; color: #fff; cursor: pointer; font-size: 14px; }
@@ -103,7 +106,8 @@
   .btn-pdf, .btn-wsp { display: inline-flex; align-items: center; gap: 6px; font-weight: bold; }
   .ico { width: 20px; height: 20px; }
   tr.venc td { background: #fff3e0; }
-  tr.venc30 td { background: #ffe0e0; color: #b00000; font-weight: bold; }
+  tr.venc30 td { background: #d32f2f; color: #fff; font-weight: bold; }
+  tr.venc30 button.lupa svg circle { fill: #fff; }
   .titulo { display: flex; align-items: center; gap: 8px; }
   .titulo .letras { font-family: 'Chewy', 'Comic Sans MS', cursive; font-weight: normal; font-size: 42px; letter-spacing: 2px; }
   .titulo .letras span { display: inline-block; transform: rotate(var(--r)); text-shadow: 2px 2px 0 #0d2b45, -1px -1px 0 #0d2b45, 1px -1px 0 #0d2b45, -1px 1px 0 #0d2b45; }
@@ -189,6 +193,12 @@
   header .btn-salir { display: inline-flex; align-items: center; gap: 6px; background: #d32f2f; color: #fff; border-radius: 18px;
                       padding: 7px 14px; font-weight: bold; vertical-align: middle; }
   header .btn-salir:hover { background: #b71c1c; }
+  .btn-huella { width: 100%; margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 8px;
+                background: #fff; color: #1f4e79; border: 2px solid #1f4e79; padding: 9px; font-weight: bold; }
+  .btn-huella:hover { background: #e3f2fd; }
+  #aviso-huella { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 120; background: #fff; border-radius: 10px;
+                  box-shadow: 0 6px 20px rgba(0,0,0,.3); padding: 12px 16px; display: flex; align-items: center; gap: 12px; border-left: 6px solid #1f4e79; max-width: 94vw; }
+  .ah-txt { font-size: 14px; }
   .chip { display: inline-block; background: #e3f0e3; border-radius: 12px; padding: 3px 10px; margin: 2px; }
   #login { max-width: 360px; margin: 80px auto; background: #fff; padding: 28px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
   #login h1 { font-size: 20px; color: #1f4e79; margin-top: 0; }
@@ -207,6 +217,7 @@
   <input id="email" type="text" placeholder="Usuario" autocomplete="username">
   <input id="clave" type="password" placeholder="Clave" autocomplete="current-password">
   <button onclick="entrar()">Entrar</button>
+  <button id="btn-huella" class="btn-huella" onclick="entrarConHuella()" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6.5 7.5A7 7 0 0 1 19 11v1.5"/><path d="M4.5 11a7.5 7.5 0 0 1 1-3.2"/><path d="M9 20.5c-1.2-1.6-2-3.7-2-6V12a5 5 0 0 1 10 0v2"/><path d="M12 12v2.5c0 2.6 1 4.8 2.7 6.4"/><path d="M9.6 12a2.4 2.4 0 0 1 4.8 0v2.4c0 1.4.4 2.7 1.1 3.8"/><path d="M17 17.5c.6-1 1-2.1 1.1-3.3"/></svg> Entrar con huella</button>
   <div id="login-msg" class="msg"></div>
 </div>
 
@@ -377,7 +388,7 @@ document.getElementById('fondo').style.backgroundImage = `url(${FONDO})`;
 // La URL y la clave pública están en config.js (en la misma carpeta)
 
 // La sesión dura mientras la pestaña esté abierta: al volver a abrir la página hay que poner la clave
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: window.sessionStorage } });
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { storage: window.sessionStorage, experimental: { passkey: true } } });
 const TIPOS = { 1: 'Factura', 2: 'Nota de crédito', 4: 'Recibo' };
 const SIGNO = { 1: 1, 3: 1, 2: -1, 4: -1 };
 const ADMIN = 'gabrielrivero@hotmail.com';
@@ -423,7 +434,8 @@ const DOMINIO = '@lopedis.local';
 const aEmail = u => { u = u.trim().toLowerCase(); return u.includes('@') ? u : u + DOMINIO; };
 const aUsuario = m => (m || '').endsWith(DOMINIO) ? m.slice(0, -DOMINIO.length) : (m || '');
 
-let conGoma = false;   // true mientras se entra con usuario y clave: muestra el efecto de la goma
+let conGoma = false;
+let entroConHuella = false;   // true mientras se entra con usuario y clave: muestra el efecto de la goma
 async function entrar() {
   $('login-msg').textContent = '';
   conGoma = true;
@@ -435,6 +447,41 @@ async function entrar() {
 async function salir() { await sb.auth.signOut(); }
 
 // ---------- presentación al entrar con la clave: se va al mover el mouse o tocar la pantalla ----------
+// ---------- ingreso con huella (passkey: huella del celular o Windows Hello en la PC) ----------
+const huellaDisponible = () => !!window.PublicKeyCredential && location.protocol === 'https:';
+if (huellaDisponible()) $('btn-huella').hidden = false;
+
+async function entrarConHuella() {
+  $('login-msg').textContent = '';
+  conGoma = true;
+  entroConHuella = true;
+  const { error: e } = await sb.auth.signInWithPasskey();
+  if (e) {
+    conGoma = false; entroConHuella = false;
+    $('login-msg').textContent = /cancel|abort|NotAllowed/i.test(e.message || e.name)
+      ? '' : 'No se pudo entrar con la huella. Entrá con usuario y clave y activala de nuevo.';
+  }
+}
+
+// Después de entrar con clave: ofrecer activar la huella en este dispositivo (una vez por usuario)
+function ofrecerHuella() {
+  if (!huellaDisponible()) return;
+  const clave = 'huella_' + ($('usuario').textContent || '');
+  try { if (localStorage.getItem(clave)) return; } catch (x) { return; }
+  const div = document.createElement('div');
+  div.id = 'aviso-huella';
+  div.innerHTML = `<div class="ah-txt"><b>¿Entrar con tu huella la próxima vez?</b><br>Se activa solo en este dispositivo.</div>
+    <button id="ah-si">Activar</button><button class="sec" id="ah-no">No, gracias</button>`;
+  document.body.appendChild(div);
+  const cerrar = v => { try { localStorage.setItem(clave, v); } catch (x) {} div.remove(); };
+  $('ah-no').onclick = () => cerrar('no');
+  $('ah-si').onclick = async () => {
+    const { error: e } = await sb.auth.registerPasskey();
+    if (e) { div.querySelector('.ah-txt').innerHTML = '<b>No se pudo activar.</b><br>' + esc(e.message || ''); setTimeout(() => div.remove(), 4000); return; }
+    cerrar('si');
+  };
+}
+
 function mostrarPresentacion() {
   const p = $('presentacion');
   p.classList.remove('saliendo', 'abollando'); p.hidden = false;
@@ -446,7 +493,7 @@ function mostrarPresentacion() {
     document.body.classList.remove('presentando');
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { p.hidden = true; return; }
     p.classList.add('abollando');                   // se abolla como un papel y sale volando
-    setTimeout(() => { p.hidden = true; p.classList.remove('abollando'); }, 1350);
+    setTimeout(() => { p.hidden = true; p.classList.remove('abollando'); if (!entroConHuella) ofrecerHuella(); }, 1350);
   };
   ['mousemove', 'touchstart', 'keydown', 'click', 'wheel'].forEach(ev => document.addEventListener(ev, cerrar, { passive: true }));
 }
@@ -493,7 +540,7 @@ function animarGoma() {
         ida = !ida;
       }
       const seg = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
-      const L = seg.reduce((a, x) => a + x, 0), DUR = 3700;   // + 0,3 s de salida = 4 segundos
+      const L = seg.reduce((a, x) => a + x, 0), DUR = 2700;   // + 0,3 s de salida = 3 segundos
       let t0 = null, ultimo = pts[0];
       const punto = d => {
         for (let i = 0; i < seg.length; i++) {
@@ -1256,7 +1303,7 @@ async function facturasACobrar() {
     filas.map((f, i) => `<tr class="${clase(f.d)}" title="Factura ${nroComp(f.numfactu)}${Number(f.m_cancel) ? ' — total ' + num(f.montot) + ', pagado a cuenta ' + num(f.m_cancel) : ''}">
       <td>${fecha(f.fecha)}</td><td>${fecha(f.vence)}</td><td class="n">${f.cliente}</td><td>${esc(f.nombre)}</td>
       <td class="n">${num(f.saldo)}</td><td class="n">${f.d > 0 ? f.d : '-----'}</td>
-      <td><button class="link" onclick="verComprobante(${i}, listaCobrar, 'f-det')">ver</button></td></tr>`).join('') +
+      <td class="c-lupa"><button class="lupa" title="Ver factura" aria-label="Ver factura" onclick="verComprobante(${i}, listaCobrar, 'f-det')"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="#e3f2fd" stroke="#1f4e79" stroke-width="2.4"/><path d="M15 15l5.5 5.5" stroke="#1f4e79" stroke-width="3" stroke-linecap="round"/></svg></button></td></tr>`).join('') +
     `<tr class="total venc"><td colspan="4">VENCIDO (${cantVenc} facturas)</td><td class="n">${num(vencido)}</td><td></td><td></td></tr>
      <tr class="total"><td colspan="4">A VENCER (${filas.length - cantVenc} facturas)</td><td class="n">${num(total - vencido)}</td><td></td><td></td></tr>
      <tr class="total"><td colspan="4">TOTAL A COBRAR (${filas.length} facturas)</td><td class="n">${num(total)}</td><td></td><td></td></tr></table>`;
