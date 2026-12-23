@@ -301,7 +301,10 @@
   .val-panel .mov-chip { border-color: #ecd98a; } .val-panel .mov-chip b { color: #7a5c00; }
   .val-tabla th { background: #f3e3a3; color: #5a4300; }
   .val-tabla td.imp { font-weight: bold; color: #5a4300; }
-  @media (max-width: 700px) { .val-tabla .mob-no { display: none; } .val-tabla td, .val-tabla th { padding-left: 5px; padding-right: 5px; } }
+  .val-panel { overflow-x: auto; }
+  .val-tabla { font-size: 14px; } .val-tabla td.n { white-space: nowrap; }
+  @media (max-width: 700px) { .val-tabla .mob-no { display: none; } .val-tabla { font-size: 12px; width: 100%; }
+    .val-tabla td, .val-tabla th { padding: 5px 4px; } .val-tabla td:not(.n) { word-break: break-word; } }
   .vdet-panel { border-color: #6a1b9a; background: #faf5fd; }
   .vdet-cab { background: linear-gradient(90deg, #4a148c, #8e44c9); }
   .vdet-panel .mov-chip { border-color: #d9c2ea; } .vdet-panel .mov-chip b { color: #4a148c; }
