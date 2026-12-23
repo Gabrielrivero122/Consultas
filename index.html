@@ -520,7 +520,8 @@ const num = (n, dec = 2) => Number(n || 0).toLocaleString('es-AR', { minimumFrac
 const ent = n => num(Math.round(Number(n || 0)), 0);
 const fecha = f => f ? f.slice(0, 10).split('-').reverse().join('/') : '';
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const nroComp = n => '0000-' + String(n).padStart(8, '0');
+const nroComp = n => String(n).padStart(8, '0');                    // en pantalla, sin la sucursal
+const nroCompLargo = n => '0000-' + String(n).padStart(8, '0');   // en el PDF, como el comprobante original
 
 // Palabras de búsqueda: plural y singular cuentan igual (tijeras = tijera)
 function palabras(txt) {
@@ -1439,8 +1440,7 @@ async function verComprobante(i, lista = listaComp, destino = 'c-det') {
       <span id="pdf-msg-${destino}" class="info"></span>
     </div>
     <div class="cabcomp">
-      <b>${TIPOS[h.tipodocum] || h.tipodocum} ${nroComp(h.numfactu)}</b>${h.anulada === 'S' ? ' — <b style="color:#b00020">ANULADA</b>' : ''}
-      — Fecha: ${fecha(h.fecha)}<br>
+      <span style="white-space:nowrap"><b>${TIPOS[h.tipodocum] || h.tipodocum} ${nroComp(h.numfactu)}</b> — Fecha: ${fecha(h.fecha)}</span>${h.anulada === 'S' ? ' — <b style="color:#b00020">ANULADA</b>' : ''}<br>
       Cliente: <b>${esc(h.nombre)}</b> (${h.cliente})${destino !== 'f-det' && h.cuit ? ' — CUIT ' + esc(h.cuit) : ''}<br>
       ${destino === 'f-det' ? '' : (h.direccion ? esc(h.direccion) + ' — ' : '') + esc(h.localidad || '') + ' ' + (h.cp ? '(' + esc(h.cp) + ')' : '')}
     </div>
@@ -1506,7 +1506,7 @@ async function armarPdf(c) {
 
   const h = c.h;
   const titulo = h.tipodocum === 2 ? 'Nota de Crédito' : 'Presupuesto';
-  const numero = nroComp(h.numfactu);
+  const numero = nroCompLargo(h.numfactu);
   const loc = [h.cp ? '(' + h.cp + ')' : '', h.localidad || ''].filter(Boolean).join(' ');
   const domicilio = [h.direccion, loc, 'BUENOS AIRES'].filter(Boolean).join(' - ');
   const hojas = Math.max(1, Math.ceil(c.renglones.length / FILAS_POR_HOJA));
@@ -1712,7 +1712,7 @@ async function pdfComprobante(accion) {
   const nom = String(h.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
   const archivo = compActual.recibo
     ? `RC_${String(h.numfactu).padStart(6, '0')}_${(h.fecha || '').slice(0, 10)}_${nom}.pdf`   // como recibo.cs
-    : `${titulo}_${nroComp(h.numfactu)}_${nom}.pdf`;
+    : `${titulo}_${nroCompLargo(h.numfactu)}_${nom}.pdf`;
   if (!c.pdfBytes) $(c.msg).textContent = 'Generando PDF...';
   try {
     let tuvoQueEsperar = false;
