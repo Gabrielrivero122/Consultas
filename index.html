@@ -247,6 +247,19 @@
   .logo-pres .gorro   { width: 55px; left: 49px; top: -15px; transform: rotate(-8deg); }
   @media (max-width: 700px) { .logo-pres .gorro { width: 34px; left: 30px; top: -9px; } }
   @media (max-width: 700px) { .logo-header .gorro { width: 27px; left: 23px; top: -7px; } }
+  /* celular: botones de fecha rápida parejos en una línea y Desde / Hasta uno debajo del otro */
+  @media (max-width: 700px) {
+    section .fila.rapidos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+    section .fila.rapidos > label { display: none; }
+    section .fila.rapidos button.link { margin: 0; padding: 6px 2px; font-size: 13px; text-align: center; white-space: nowrap;
+      background: #eef3f8; border: 1px solid #c9d6e3; border-radius: 6px; text-decoration: none; }
+    section .fila:has(> input[type=date]) { display: grid; grid-template-columns: max-content 170px; justify-content: start; gap: 8px 8px; align-items: center; }
+    section .fila:has(> input[type=date]) > label { margin: 0; min-width: 0; }
+    section .fila:has(> input[type=date]) > input, section .fila:has(> input[type=date]) > select { width: 100%; box-sizing: border-box; margin: 0; }
+    section .fila:has(> input[type=date]) > select { width: max-content; }
+    section .fila:has(> input[type=date]) > button, section .fila:has(> input[type=date]) > .info { grid-column: 1 / -1; justify-self: start; margin: 0; }
+  }
+  @media (max-width: 360px) { section .fila.rapidos { grid-template-columns: repeat(2, 1fr); } }
   /* Clave: en lugar de puntitos se ven lapicitos */
   .clave-wrap { position: relative; margin-bottom: 12px; }
   .clave-wrap #clave { margin-bottom: 0; color: transparent; caret-color: transparent; -webkit-text-security: disc; }
