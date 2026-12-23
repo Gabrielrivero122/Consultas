@@ -270,6 +270,15 @@
   .cc-tabla tr.cc3 td:first-child { border-left: 6px solid #78909c; }
   .btn-cc { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #1f4e79; border: 2px solid #1f4e79; font-weight: bold; }
   .btn-cc:hover { background: #e3f2fd; }
+  /* recibo en pantalla */
+  .rec-panel { margin-top: 12px; background: #fff; border: 1px solid #b0bec5; border-radius: 10px; padding: 14px 16px; }
+  .rec-cab { display: flex; justify-content: space-between; gap: 12px; border: 1.5px solid #263238; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
+  .rec-tit { font-size: 20px; font-weight: bold; margin-bottom: 6px; color: #1f4e79; }
+  .rec-num { text-align: right; } .rec-num b { font-size: 18px; }
+  .rec-tabla { margin-bottom: 12px; } .rec-tabla th { background: #e6e6e6; }
+  .rec-totales { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .rec-total { background: #000; color: #fff; border-radius: 6px; padding: 6px 12px; min-width: 200px; display: flex; justify-content: space-between; font-weight: bold; }
+  .rec-letras { margin-top: 10px; color: #37474f; }
   .chip { display: inline-block; background: #e3f0e3; border-radius: 12px; padding: 3px 10px; margin: 2px; }
   #login { max-width: 360px; margin: 80px auto; background: #fff; padding: 28px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
   #login h1 { font-size: 20px; color: #1f4e79; margin-top: 0; }
@@ -572,6 +581,90 @@ function mostrarPresentacion() {
   ['mousemove', 'touchstart', 'keydown', 'click', 'wheel'].forEach(ev => document.addEventListener(ev, cerrar, { passive: true }));
 }
 
+// ---------- efecto de entrada: 4 baldes de pintura le tiran pintura al login ----------
+const BALDE_SVG = col => `<svg viewBox="0 0 60 64" width="60" height="64">
+  <path d="M10 20 Q30 -6 50 20" fill="none" stroke="#546e7a" stroke-width="2.5"/>
+  <path d="M6 18 L54 18 L48 60 Q30 66 12 60 Z" fill="#b0bec5" stroke="#455a64" stroke-width="2"/>
+  <ellipse cx="30" cy="18" rx="24" ry="6" fill="${col}" stroke="#455a64" stroke-width="2"/>
+  <path d="M12 26 L48 26" stroke="#fff" stroke-opacity=".45" stroke-width="3"/>
+  <path d="M14 18 Q16 30 15 36" stroke="${col}" stroke-width="4" stroke-linecap="round" fill="none"/></svg>`;
+
+function animarPintura() {
+  return new Promise(listo => {
+    const card = $('login');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || card.hidden) return listo();
+    const r = card.getBoundingClientRect(), W = innerWidth, H = innerHeight, dpr = devicePixelRatio || 1;
+    const cv = document.createElement('canvas');
+    cv.width = W * dpr; cv.height = H * dpr;
+    Object.assign(cv.style, { position: 'fixed', left: 0, top: 0, width: W + 'px', height: H + 'px', zIndex: 200, pointerEvents: 'none' });
+    const c = cv.getContext('2d'); c.scale(dpr, dpr);
+    document.body.append(cv);
+    const COLORES = ['#e53935', '#1e88e5', '#fdd835', '#43a047'];
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = Math.max(r.width, r.height) * .48;
+    // de dónde viene cada balde (las 4 esquinas) y a qué parte del recuadro tira
+    const esquinas = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const azar = (a, b) => a + Math.random() * (b - a);
+    const baldes = esquinas.map(([sx, sy], i) => {
+      const destino = [cx + sx * r.width * .24, cy + sy * r.height * .24];
+      const parada = [cx + sx * (r.width / 2 + 40), cy + sy * (r.height / 2 + 30)];
+      const ang = Math.atan2(destino[1] - parada[1], destino[0] - parada[0]) * 180 / Math.PI + 90;
+      // mancha irregular: borde ondulado + gotas sueltas + chorreaduras
+      const armon = [1, 2, 3, 5].map(() => [azar(.04, .14), azar(0, 6.28)]), n = 40;
+      const borde = Array.from({ length: n }, (_, k) => { const a = k / n * 6.2832;
+        return [a, 1 + armon.reduce((s, [amp, fase], j) => s + amp * Math.sin((j + 2) * a + fase), 0)]; });
+      const gotas = Array.from({ length: 14 }, () => [azar(0, 6.28), azar(1.05, 1.6), azar(3, 10)]);
+      const chorros = Array.from({ length: 3 }, () => [azar(-.6, .6), azar(.25, .7), azar(5, 9)]);
+      const el = document.createElement('div'); el.innerHTML = BALDE_SVG(COLORES[i]);
+      Object.assign(el.style, { position: 'fixed', zIndex: 201, pointerEvents: 'none', left: '-100px', top: '-100px', filter: 'drop-shadow(3px 4px 3px rgba(0,0,0,.35))' });
+      document.body.append(el);
+      return { col: COLORES[i], destino, parada, ang, borde, gotas, chorros, el, inicio: [cx + sx * (W / 2 + 120), cy + sy * (H / 2 + 120)],
+               t: 350 + i * 450 };   // momento en que tira la pintura (ms)
+    });
+    const radio = R * .82;
+    const mancha = (b, k) => {   // k: 0..1 cuánto se abrió la mancha
+      const [x, y] = b.destino, rr = radio * k;
+      c.fillStyle = b.col; c.beginPath();
+      b.borde.forEach(([a, f], j) => { const px = x + Math.cos(a) * rr * f, py = y + Math.sin(a) * rr * f; j ? c.lineTo(px, py) : c.moveTo(px, py); });
+      c.closePath(); c.fill();
+      for (const [a, d, s] of b.gotas) { c.beginPath(); c.arc(x + Math.cos(a) * rr * d, y + Math.sin(a) * rr * d, s * k, 0, 6.2832); c.fill(); }
+    };
+    const chorrear = (b, k) => {  // k: 0..1 cuánto chorreó hacia abajo
+      const [x, y] = b.destino;
+      for (const [dx, largo, ancho] of b.chorros) {
+        const px = x + dx * radio, py = y + radio * .7, l = largo * radio * k;
+        c.fillStyle = b.col; c.fillRect(px - ancho / 2, py, ancho, l);
+        c.beginPath(); c.arc(px, py + l, ancho * .75, 0, 6.2832); c.fill();
+      }
+    };
+    const suave = t => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+    const FIN = baldes[3].t + 700, SALIDA = 600;
+    let t0 = null;
+    const paso = ts => {
+      if (t0 === null) t0 = ts;
+      const t = ts - t0;
+      c.clearRect(0, 0, W, H);
+      for (const b of baldes) {
+        // el balde entra (350 ms), se inclina y tira (200 ms) y se va
+        const llegada = suave((t - (b.t - 350)) / 350), salida = suave((t - b.t - 250) / 300);
+        const x = b.inicio[0] + (b.parada[0] - b.inicio[0]) * llegada + (b.inicio[0] - b.parada[0]) * salida;
+        const y = b.inicio[1] + (b.parada[1] - b.inicio[1]) * llegada + (b.inicio[1] - b.parada[1]) * salida;
+        const giro = suave((t - b.t + 120) / 200) * b.ang;
+        b.el.style.left = (x - 30) + 'px'; b.el.style.top = (y - 32) + 'px';
+        b.el.style.transform = `rotate(${giro}deg)`;
+        if (t >= b.t) { mancha(b, suave((t - b.t) / 260)); chorrear(b, suave((t - b.t - 200) / 900)); }
+      }
+      if (t >= FIN) {   // todo pintado: el recuadro se cae y entra al sistema
+        card.style.visibility = 'hidden';
+        const k = suave((t - FIN) / SALIDA);
+        cv.style.transform = `translateY(${k * H * .6}px) rotate(${k * 8}deg)`; cv.style.opacity = 1 - k;
+      }
+      if (t < FIN + SALIDA) return requestAnimationFrame(paso);
+      cv.remove(); baldes.forEach(b => b.el.remove()); card.style.visibility = ''; listo();
+    };
+    requestAnimationFrame(paso);
+  });
+}
+
 // ---------- efecto de entrada: una goma borra el recuadro del login ----------
 const GOMA_SVG = `<svg viewBox="0 0 80 34" width="80" height="34"><g transform="rotate(-18 40 17)">
   <rect x="4" y="6" width="72" height="22" rx="4" fill="#1e4fa3"/><rect x="4" y="6" width="38" height="22" rx="4" fill="#e53935"/>
@@ -657,7 +750,7 @@ sb.auth.getSession().then(({ data }) => mostrar(data.session));
 
 let iniciado = false;
 function mostrar(sesion) {
-  if (sesion && conGoma) { conGoma = false; animarGoma().then(() => { mostrar(sesion); mostrarPresentacion(); }); return; }
+  if (sesion && conGoma) { conGoma = false; animarPintura().then(() => { mostrar(sesion); mostrarPresentacion(); }); return; }
   $('login').hidden = !!sesion;
   document.body.classList.toggle('adentro', !!sesion);
   if (!sesion) { $('clave').value = ''; $('clave-lapices').innerHTML = ''; setTimeout(() => ($('email').value ? $('clave') : $('email')).focus(), 0); }
@@ -1231,6 +1324,7 @@ async function verComprobante(i, lista = listaComp, destino = 'c-det') {
   const { data: det, error: e } = await sb.from('ventas_det').select('*')
     .eq('tipodocum', c.tipodocum).eq('letra', c.letra).eq('numfactu', c.numfactu).order('linea');
   if (e) return error('c-msg', e);
+  if (c.tipodocum === 4) return verRecibo(cab[0] || c, det, destino);   // los recibos tienen su propio formato
   if (!det.length) { $(destino).innerHTML = '<div class="aviso">El comprobante ' + nroComp(c.numfactu) + ' no tiene renglones cargados.</div>'; return; }
   // Unidades por bulto (PESO) de cada artículo
   const codigos = [...new Set(det.map(d => d.concepto).filter(Boolean))];
@@ -1384,15 +1478,151 @@ async function armarPdf(c) {
   return await doc.save();
 }
 
+// ================== RECIBOS (mismo armado que recibo.cs del sistema) ==================
+function rotuloRecibo(tipodoc, numremi, cliente) {
+  const n8 = String(numremi || 0).padStart(8, '0');
+  return ({ '': cliente !== 9999 ? 'A Cuenta' : '', F: 'FC-' + n8, D: 'ND-' + n8, C: 'NC-' + n8, X: 'Descuento',
+            R: 'Ret. I.V.A.', B: 'Ret. I.Brutos', G: 'Ret. Ganancias', I: 'Ret. B.Imponible', S: 'Ret. SUSS', O: 'Otras Reten.' })[tipodoc || ''] ?? tipodoc;
+}
+function enLetras(importe) {
+  const U = ['', 'UN', 'DOS', 'TRES', 'CUATRO', 'CINCO', 'SEIS', 'SIETE', 'OCHO', 'NUEVE', 'DIEZ', 'ONCE', 'DOCE', 'TRECE', 'CATORCE', 'QUINCE',
+    'DIECISEIS', 'DIECISIETE', 'DIECIOCHO', 'DIECINUEVE', 'VEINTE', 'VEINTIUN', 'VEINTIDOS', 'VEINTITRES', 'VEINTICUATRO', 'VEINTICINCO',
+    'VEINTISEIS', 'VEINTISIETE', 'VEINTIOCHO', 'VEINTINUEVE'];
+  const D = ['', '', '', 'TREINTA', 'CUARENTA', 'CINCUENTA', 'SESENTA', 'SETENTA', 'OCHENTA', 'NOVENTA'];
+  const C = ['', 'CIENTO', 'DOSCIENTOS', 'TRESCIENTOS', 'CUATROCIENTOS', 'QUINIENTOS', 'SEISCIENTOS', 'SETECIENTOS', 'OCHOCIENTOS', 'NOVECIENTOS'];
+  const cientos = n => { if (n === 100) return 'CIEN'; const r = n % 100;
+    return (C[Math.floor(n / 100)] + ' ' + (r < 30 ? U[r] : D[Math.floor(r / 10)] + (r % 10 ? ' Y ' + U[r % 10] : ''))).trim(); };
+  const numero = n => {
+    if (n >= 1e6) { const m = Math.floor(n / 1e6), r = n % 1e6; const s = m === 1 ? 'UN MILLON' : numero(m) + ' MILLONES'; return r ? s + ' ' + numero(r) : s; }
+    if (n >= 1000) { const m = Math.floor(n / 1000), r = n % 1000; const s = m === 1 ? 'MIL' : cientos(m) + ' MIL'; return r ? s + ' ' + cientos(r) : s; }
+    return cientos(n);
+  };
+  const cent = Math.round(Math.abs(Number(importe || 0)) * 100), ent_ = Math.floor(cent / 100);
+  return (ent_ === 0 ? 'CERO' : numero(ent_)) + ' CON ' + String(cent % 100).padStart(2, '0') + '/100';
+}
+
+async function verRecibo(h, det, destino) {
+  const clave = q => q.eq('tipodocum', h.tipodocum).eq('letra', h.letra).eq('numfactu', h.numfactu);
+  const [{ data: meds, error: eMed }, { data: mp }] = await Promise.all([
+    clave(sb.from('ventas_med').select('*')).order('linea'),
+    sb.from('medios_pago').select('codigo,nombre')]);
+  const medios = new Map((mp || []).map(m => [m.codigo, m.nombre]));
+  const renglones = det.map(d => [rotuloRecibo(d.tipodoc, d.numremi, h.cliente), d.descripcion || '', Number(d.precio_unitario || 0)]);
+  const valores = (meds || []).map(m => [medios.get(m.codigo) || 'Codigo ' + m.codigo, [m.banco, m.numero].filter(Boolean).join(' ').trim(), Number(m.importe || 0)]);
+  const rec = {
+    numero: String(h.numfactu).padStart(5, '0'), fecha: fecha(h.fecha),
+    cliente: '(' + String(h.cliente).padStart(4, '0') + ') ' + (h.nombre || ''), direccion: h.direccion || '',
+    anulado: h.anulada === 'S', renglones, valores,
+    subtotal: Number(h.neto ?? h.montot ?? 0), total: Number(h.montot || 0), letras: 'Son Pesos: ' + enLetras(h.montot),
+  };
+  compActual = { h, recibo: rec, msg: 'pdf-msg-' + destino };
+  // si todavía no se corrió recibos.sql + sincronizar.py nuevo, faltan el comprobante cancelado y los valores
+  const faltan = eMed || (det.length && !('tipodoc' in det[0]));
+  const avisoFaltan = faltan ? '<div class="aviso">Faltan datos del recibo (comprobantes que paga y valores recibidos): corré <b>recibos.sql</b> en Supabase y después <b>sincronizar.py</b>.</div>' : '';
+  const tabla = (tit, filas) => `<table class="rec-tabla"><tr><th>${tit[0]}</th><th>${tit[1]}</th><th class="n">${tit[2]}</th></tr>` +
+    (filas.length ? filas.map(f => `<tr><td>${esc(f[0])}</td><td>${esc(f[1])}</td><td class="n">${num(f[2])}</td></tr>`).join('')
+                  : '<tr><td colspan="3" class="info">Sin datos</td></tr>') + '</table>';
+  $(destino).innerHTML = `<div class="fila" style="margin-top:12px">
+      <button class="btn-pdf" onclick="pdfComprobante('descargar')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M6 2h9l5 5v15H6z"/><path fill="#c62828" d="M15 2v5h5"/><text x="13" y="18" font-size="6.5" font-weight="bold" text-anchor="middle" fill="#c62828" font-family="Arial">PDF</text></svg> Descargar PDF</button>
+      ${navigator.canShare ? '<button class="btn-wsp" onclick="pdfComprobante(\'compartir\')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="#25a244" d="M8.5 8.5c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.6 1.1 1.6 2 2.7 2.6.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.5-.6.4-1.5.6-2.6.2a10 10 0 0 1-5.4-5c-.5-1.2-.4-2.4.3-3.2z"/></svg> Compartir (WhatsApp)</button>' : ''}
+      <span id="pdf-msg-${destino}" class="info"></span>
+    </div>
+<div class="rec-panel">
+      <div class="rec-cab"><div><div class="rec-tit">Recibo de Cobro</div>
+        <div>Sres.: <b>${esc(rec.cliente)}</b><br>${esc(rec.direccion)}</div></div>
+        <div class="rec-num"><b>Nº ${rec.numero}</b><br>Fecha: ${rec.fecha}</div></div>
+      ${rec.anulado ? '<div class="aviso" style="color:#b00020">COMPROBANTE ANULADO</div>' : ''}
+      ${avisoFaltan}
+      ${tabla(['Comprobante', 'Concepto', 'Importe'], renglones)}
+      ${valores.length ? tabla(['Valores recibidos', 'Detalle', 'Importe'], valores) : ''}
+      <div class="rec-totales"><div>Sub-Total <b>${num(rec.subtotal)}</b></div><div class="rec-total">TOTAL $ <b>${num(rec.total)}</b></div></div>
+      <div class="rec-letras">${esc(rec.letras)}</div>
+    </div>`;
+  $(destino).scrollIntoView({ behavior: 'smooth' });
+}
+
+async function armarPdfRecibo(r) {
+  await cargarPdfLib();
+  await cargarScript('comprobante-datos.js', () => window.COMP_LOGO, 'Falta el archivo comprobante-datos.js junto a la página');
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc = await PDFDocument.create();
+  const fN = await doc.embedFont(StandardFonts.Helvetica), fB = await doc.embedFont(StandardFonts.HelveticaBold);
+  const logo = await doc.embedPng(Uint8Array.from(atob(window.COMP_LOGO), ch => ch.charCodeAt(0)));
+  const ALTO = 842, limpio = s => String(s ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+  const pesos = v => Number(v || 0).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  let p = doc.addPage([595, 842]);
+  // texto con la línea de base medida desde arriba, igual que en recibo.cs
+  const txt = (x, yBase, s, size, neg, al, col) => {
+    s = limpio(s); if (!s) return; const f = neg ? fB : fN, w = f.widthOfTextAtSize(s, size);
+    p.drawText(s, { x: al === 'der' ? x - w : al === 'centro' ? x - w / 2 : x, y: ALTO - yBase, size, font: f, color: col || rgb(0, 0, 0) });
+  };
+  const ancho = (s, size, neg) => (neg ? fB : fN).widthOfTextAtSize(limpio(s), size);
+  const recortar = (s, size, neg, max) => { s = limpio(s); if (ancho(s, size, neg) <= max) return s;
+    while (s.length > 1 && ancho(s + '...', size, neg) > max) s = s.slice(0, -1); return s + '...'; };
+  const redondeado = (x, y, w, hh, rad) => `M ${x + rad} ${y} L ${x + w - rad} ${y} Q ${x + w} ${y} ${x + w} ${y + rad} L ${x + w} ${y + hh - rad} Q ${x + w} ${y + hh} ${x + w - rad} ${y + hh} L ${x + rad} ${y + hh} Q ${x} ${y + hh} ${x} ${y + hh - rad} L ${x} ${y + rad} Q ${x} ${y} ${x + rad} ${y} Z`;
+  let y = 40;
+  const cajaArriba = y, izq = 54, der = 541, TIT = 'Recibo de Cobro';
+  y += 12;
+  // logo arriba a la izquierda (sin deformar, máx. 200 x 80), título, número y fecha a su altura
+  const esc_ = Math.min(200 / logo.width, 80 / logo.height), lw = logo.width * esc_, lh = logo.height * esc_;
+  p.drawImage(logo, { x: izq, y: ALTO - y - lh, width: lw, height: lh });
+  const yt = y + lh / 2 + 2, xt = Math.max(297.5, izq + lw + 12 + ancho(TIT, 18, true) / 2);
+  txt(xt, yt, TIT, 18, true, 'centro');
+  txt(der, yt, 'N\u00BA ' + r.numero, 13, true, 'der');
+  txt(der, yt + 16, 'Fecha: ' + r.fecha, 10, false, 'der');
+  y = Math.max(y + lh, yt + 16) + 12;
+  p.drawSvgPath(redondeado(40, cajaArriba, 515, y - cajaArriba, 10), { x: 0, y: ALTO, borderColor: rgb(0, 0, 0), borderWidth: 1.2 });
+  y += 22;
+  txt(40, y, 'Sres.:', 10, true); txt(80, y, r.cliente, 11, true); y += 15;
+  txt(80, y, r.direccion, 10, false); y += 12;
+  if (r.anulado) {
+    y += 10;
+    p.drawRectangle({ x: 40, y: ALTO - y - 26, width: 515, height: 26, borderColor: rgb(.8, 0, 0), borderWidth: 1.2 });
+    txt(297, y + 17, 'COMPROBANTE ANULADO', 14, true, 'centro', rgb(.8, 0, 0)); y += 26;
+  }
+  y += 14;
+  const tabla = (titulos, xs, filas) => {
+    p.drawRectangle({ x: 40, y: ALTO - y - 18, width: 515, height: 18, color: rgb(.9, .9, .9) });
+    txt(xs[0], y + 12.5, titulos[0], 10, true); txt(xs[1], y + 12.5, titulos[1], 10, true); txt(xs[2], y + 12.5, titulos[2], 10, true, 'der');
+    y += 18;
+    for (const f of filas) {
+      if (y > 760) { p = doc.addPage([595, 842]); y = 60; }
+      y += 15;
+      txt(xs[0], y, f[0], 10, false); txt(xs[1], y, recortar(f[1], 10, false, xs[2] - xs[1] - 90), 10, false); txt(xs[2], y, pesos(f[2]), 10, false, 'der');
+    }
+    y += 8;
+    p.drawLine({ start: { x: 40, y: ALTO - y }, end: { x: 555, y: ALTO - y }, thickness: .5, color: rgb(0, 0, 0) });
+  };
+  tabla(['Comprobante', 'Concepto', 'Importe'], [46, 160, 551], r.renglones);
+  if (r.valores.length) { y += 16; tabla(['Valores recibidos', 'Detalle', 'Importe'], [46, 200, 551], r.valores); }
+  if (y > 700) { p = doc.addPage([595, 842]); y = 60; }
+  y += 18;
+  txt(440, y, 'Sub-Total', 10, false, 'der'); txt(551, y, pesos(r.subtotal), 10, false, 'der');
+  y += 8;
+  p.drawSvgPath(redondeado(390, y, 165, 26, 6), { x: 0, y: ALTO, color: rgb(0, 0, 0) });
+  txt(400, y + 17, 'TOTAL $', 12, true, 'izq', rgb(1, 1, 1)); txt(549, y + 17, pesos(r.total), 12, true, 'der', rgb(1, 1, 1));
+  y += 44;
+  let linea = '';
+  for (const w of r.letras.split(' ')) {
+    const prueba = linea ? linea + ' ' + w : w;
+    if (ancho(prueba, 10, false) > 515 && linea) { txt(40, y, linea, 10, false); y += 13; linea = w; } else linea = prueba;
+  }
+  if (linea) txt(40, y, linea, 10, false);
+  p.drawText('Regenerada por Claude', { x: 40, y: 20, size: 6, font: fN, color: rgb(.5, .5, .5) });
+  return await doc.save();
+}
+
 async function pdfComprobante(accion) {
   if (!compActual) return;
   const h = compActual.h;
   const titulo = h.tipodocum === 2 ? 'Nota_de_Credito' : 'Presupuesto';
   const nom = String(h.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  const archivo = `${titulo}_${nroComp(h.numfactu)}_${nom}.pdf`;
+  const archivo = compActual.recibo
+    ? `RC_${String(h.numfactu).padStart(6, '0')}_${(h.fecha || '').slice(0, 10)}_${nom}.pdf`   // como recibo.cs
+    : `${titulo}_${nroComp(h.numfactu)}_${nom}.pdf`;
   $(compActual.msg).textContent = 'Generando PDF...';
   try {
-    const bytes = await armarPdf(compActual);
+    const bytes = compActual.recibo ? await armarPdfRecibo(compActual.recibo) : await armarPdf(compActual);
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const file = new File([blob], archivo, { type: 'application/pdf' });
     if (accion === 'compartir' && navigator.canShare && navigator.canShare({ files: [file] })) {
