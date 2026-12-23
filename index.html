@@ -293,6 +293,21 @@
   @keyframes lapizEntra { from { opacity: 0; translate: 0 -6px; } }
   /* cuenta corriente: mismo diseño que movimientos de stock, en azul */
   .cc-panel { border-color: #1f4e79; background: #f3f7fc; }
+  /* stock valorizado */
+  section .val-panel .btn-xls { position: static; margin: 0; }
+  .btn-val { background: #8d6e00; } .btn-val:hover { background: #6d5500; }
+  .val-panel { border-color: #b38600; background: #fffdf3; }
+  .val-cab { background: linear-gradient(90deg, #7a5c00, #c9a227); }
+  .val-panel .mov-chip { border-color: #ecd98a; } .val-panel .mov-chip b { color: #7a5c00; }
+  .val-tabla th { background: #f3e3a3; color: #5a4300; }
+  .val-tabla td.imp { font-weight: bold; color: #5a4300; }
+  @media (max-width: 700px) { .val-tabla .mob-no { display: none; } .val-tabla td, .val-tabla th { padding-left: 5px; padding-right: 5px; } }
+  .vdet-panel { border-color: #6a1b9a; background: #faf5fd; }
+  .vdet-cab { background: linear-gradient(90deg, #4a148c, #8e44c9); }
+  .vdet-panel .mov-chip { border-color: #d9c2ea; } .vdet-panel .mov-chip b { color: #4a148c; }
+  .vdet-tabla th { background: #e4d2f2; color: #3b0d6e; }
+  .vdet-tabla td.imp { color: #4a148c; }
+  .val-barra { display: inline-block; height: 8px; background: #c9a227; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
   .cc-cab { background: linear-gradient(90deg, #0d3a63, #2f6db5); }
   .cc-panel .mov-chip { border-color: #c5d6ea; } .cc-panel .mov-chip b { color: #1f4e79; }
   .mov-chip.cc-debe b { color: #0b4fa8; } .mov-chip.cc-haber b { color: #8a6d00; }
@@ -412,6 +427,7 @@
         <input type="text" id="s-txt" placeholder="Nombre, parte, código o código de barras" onkeydown="if(event.key==='Enter')consultarStock()">
         <button onclick="consultarStock()">Buscar</button>
         <button class="sec" onclick="escanear('s-txt', consultarStock)">📷 Código de barras</button>
+        <button class="btn-val" onclick="stockValorizado()">💰 Stock valorizado</button>
         <label style="font-weight:normal;min-width:0"><input type="checkbox" id="s-cero" checked onchange="guardarCero()"> Productos con stock 0</label>
         <label style="font-weight:normal;min-width:0"><input type="checkbox" id="s-ean" onchange="guardarCero()"> Con códigos de barras</label>
       </div>
@@ -1313,6 +1329,73 @@ async function consultarStock() {
     }).join('') + '</table>';
 }
 
+// ---------- stock valorizado (stock x costo, por rubro; el stock negativo no suma) ----------
+let valArts = [];
+async function stockValorizado() {
+  $('s-mov').innerHTML = ''; error('s-msg');
+  const marcados = rubrosMarcados();
+  if (rubros.length && !marcados.length) { $('s-res').innerHTML = '<div class="aviso">No hay ningún rubro seleccionado.</div>'; return; }
+  const filtrar = marcados.length < rubros.length;
+  $('s-res').innerHTML = '<div class="info">Calculando el stock valorizado...</div>';
+  const { data, error: e } = await traerTodo(() => {
+    const q = sb.from('articulos').select('codigo,descripcion,rubro,stock_act,costo,unidades_por_bulto').gt('stock_act', 0).order('codigo');
+    return filtrar ? q.in('rubro', marcados) : q;
+  });
+  if (e) { $('s-res').innerHTML = ''; return error('s-msg', e); }
+  // stock x peso (unidades por caja, de ABMPIEZA) x costo por unidad; en librería el peso es 1
+  valArts = data.map(p => ({ ...p, st: Number(p.stock_act) || 0, pe: Number(p.unidades_por_bulto) || 1, co: Number(p.costo) || 0 })).map(p => ({ ...p, imp: p.st * p.pe * p.co }));
+  const porRubro = new Map();
+  for (const p of valArts) {
+    const g = porRubro.get(p.rubro) || { rubro: p.rubro, prods: 0, unid: 0, imp: 0 };
+    g.prods++; g.unid += p.st; g.imp += p.imp; porRubro.set(p.rubro, g);
+  }
+  const grupos = [...porRubro.values()].sort((a, b) => b.imp - a.imp);
+  const total = grupos.reduce((s, g) => s + g.imp, 0), unid = grupos.reduce((s, g) => s + g.unid, 0);
+  if (!grupos.length) { $('s-res').innerHTML = '<div class="aviso">No hay productos con stock' + (filtrar ? ' en los rubros seleccionados' : '') + '.</div>'; return; }
+  const max = grupos[0].imp || 1;
+  $('s-res').innerHTML = `<div class="mov-panel val-panel">
+    <div class="mov-cab val-cab"><div class="mov-tit"><span style="font-size:28px">💰</span><div><div class="mov-t1">Stock valorizado</div>
+      <div class="mov-t2">Stock × unidades por caja × costo, por rubro <span>${filtrar ? '(rubros seleccionados)' : '(todos los rubros)'}</span></div></div></div>
+      <button class="mov-cerrar" onclick="$('s-res').innerHTML='';$('s-mov').innerHTML=''" title="Cerrar">✕</button></div>
+    <div class="mov-chips">
+      <div class="mov-chip"><span>Total valorizado</span><b>$ ${num(total)}</b></div>
+      <div class="mov-chip"><span>Rubros</span><b>${grupos.length}</b></div>
+      <div class="mov-chip"><span>Productos con stock</span><b>${valArts.length}</b></div>
+      <div class="mov-chip"><span>Unidades</span><b>${ent(unid)}</b></div>
+    </div>
+    <div class="fila" style="justify-content:space-between"><span class="info" style="margin:0">Importe = stock × unidades por caja × costo. El stock negativo no se valoriza. Tocá la lupa para ver los productos del rubro.</span>
+      <button class="btn-xls" id="val-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button></div>
+    <table class="val-tabla"><tr><th>Rubro</th><th class="n mob-no">Productos</th><th class="n">Unidades</th><th class="n">Valorizado</th><th class="n mob-no">% del total</th><th></th></tr>` +
+    grupos.map(g => `<tr><td><b>${esc(txtRubro(g.rubro) || 'Sin rubro')}</b></td><td class="n mob-no">${g.prods}</td><td class="n">${ent(g.unid)}</td>
+      <td class="n imp">${num(g.imp)}</td><td class="n mob-no"><span class="val-barra" style="width:${Math.round(g.imp / max * 60)}px"></span>${num(total ? g.imp / total * 100 : 0, 1)}%</td>
+      <td class="c-lupa"><button class="lupa" title="Ver productos del rubro" aria-label="Ver productos del rubro" onclick="valorizadoRubro(${g.rubro === null ? 'null' : g.rubro})"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="#e3f2fd" stroke="#1f4e79" stroke-width="2.4"/><path d="M15 15l5.5 5.5" stroke="#1f4e79" stroke-width="3" stroke-linecap="round"/></svg></button></td></tr>`).join('') +
+    `<tr class="total"><td>TOTAL</td><td class="n mob-no">${valArts.length}</td><td class="n">${ent(unid)}</td><td class="n">${num(total)}</td><td class="n mob-no">100%</td><td></td></tr></table></div>`;
+  $('val-xls').onclick = () => descargarCSV('Stock valorizado por rubro ' + iso(new Date()), ['Rubro', 'Productos', 'Unidades', 'Valorizado', '% del total'],
+    grupos.map(g => [txtRubro(g.rubro) || 'Sin rubro', g.prods, g.unid, Number(g.imp.toFixed(2)), Number((total ? g.imp / total * 100 : 0).toFixed(2))]));
+}
+function valorizadoRubro(rubro) {
+  const lista = valArts.filter(p => p.rubro === rubro).sort((a, b) => b.imp - a.imp);   // el que más plata tiene primero
+  const total = lista.reduce((s, p) => s + p.imp, 0), unid = lista.reduce((s, p) => s + p.st, 0);
+  const nom = txtRubro(rubro) || 'Sin rubro';
+  $('s-mov').innerHTML = `<div class="mov-panel val-panel vdet-panel">
+    <div class="mov-cab val-cab vdet-cab"><div class="mov-tit"><span style="font-size:28px">🔎</span><div><div class="mov-t1">${esc(nom)}</div>
+      <div class="mov-t2">Detalle del stock valorizado <span>— tocá el título de una columna para ordenar</span></div></div></div>
+      <button class="mov-cerrar" onclick="$('s-mov').innerHTML=''" title="Cerrar">✕</button></div>
+    <div class="mov-chips">
+      <div class="mov-chip"><span>Valorizado del rubro</span><b>$ ${num(total)}</b></div>
+      <div class="mov-chip"><span>Productos</span><b>${lista.length}</b></div>
+      <div class="mov-chip"><span>Unidades</span><b>${ent(unid)}</b></div>
+    </div>
+    <div class="fila" style="justify-content:flex-end"><button class="btn-xls" id="valr-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button></div>
+    <table class="val-tabla vdet-tabla"><tr><th class="mob-no">Código</th><th>Producto</th><th class="n">Cantidad</th><th class="n mob-no">Unid. x caja</th><th class="n mob-no">Costo</th><th class="n desc" data-orden="desc">Importe</th><th class="n mob-no">%</th></tr>` +
+    lista.map(p => `<tr><td class="mob-no">${esc(p.codigo)}</td><td><b>${esc(p.descripcion)}</b></td><td class="n">${ent(p.st)}</td><td class="n mob-no">${ent(p.pe)}</td><td class="n mob-no">${num(p.co)}</td>
+      <td class="n imp">${num(p.imp)}</td><td class="n mob-no">${num(total ? p.imp / total * 100 : 0, 1)}%</td></tr>`).join('') +
+    `<tr class="total"><td class="mob-no"></td><td>TOTAL ${esc(nom)}</td><td class="n">${ent(unid)}</td><td class="mob-no"></td><td class="mob-no"></td><td class="n">${num(total)}</td><td class="n mob-no">100%</td></tr></table></div>`;
+  $('valr-xls').onclick = () => descargarCSV('Stock valorizado ' + nom + ' ' + iso(new Date()), ['Código', 'Producto', 'Cantidad', 'Unid. x caja', 'Costo', 'Importe'],
+    lista.map(p => [p.codigo, p.descripcion, p.st, p.pe, p.co, Number(p.imp.toFixed(2))]));
+  $('s-mov').scrollIntoView({ behavior: 'smooth' });
+}
+
 // ---------- movimientos de stock de un producto (lupa) ----------
 async function movStock(codigo, descripcion, stockAct) {
   $('s-mov').innerHTML = '<div class="info">Buscando movimientos...</div>';
@@ -1436,7 +1519,7 @@ async function verComprobante(i, lista = listaComp, destino = 'c-det') {
   compActual = { h, renglones, subtotal: total, msg: 'pdf-msg-' + destino };
   $(destino).innerHTML = `<div class="fila" style="margin-top:12px">
       <button class="btn-pdf" onclick="pdfComprobante('descargar')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M6 2h9l5 5v15H6z"/><path fill="#c62828" d="M15 2v5h5"/><text x="13" y="18" font-size="6.5" font-weight="bold" text-anchor="middle" fill="#c62828" font-family="Arial">PDF</text></svg> Descargar PDF</button>
-      ${navigator.canShare ? '<button class="btn-wsp" onclick="pdfComprobante(\'compartir\')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="#25a244" d="M8.5 8.5c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.6 1.1 1.6 2 2.7 2.6.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.5-.6.4-1.5.6-2.6.2a10 10 0 0 1-5.4-5c-.5-1.2-.4-2.4.3-3.2z"/></svg> Compartir (WhatsApp)</button>' : ''}
+      ${(navigator.canShare || SAMSUNG) ? '<button class="btn-wsp" onclick="pdfComprobante(\'compartir\')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="#25a244" d="M8.5 8.5c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.6 1.1 1.6 2 2.7 2.6.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.5-.6.4-1.5.6-2.6.2a10 10 0 0 1-5.4-5c-.5-1.2-.4-2.4.3-3.2z"/></svg> Compartir (WhatsApp)</button>' : ''}
       <span id="pdf-msg-${destino}" class="info"></span>
     </div>
     <div class="cabcomp">
@@ -1612,7 +1695,7 @@ async function verRecibo(h, det, destino) {
                   : '<tr><td colspan="3" class="info">Sin datos</td></tr>') + '</table>';
   $(destino).innerHTML = `<div class="fila" style="margin-top:12px">
       <button class="btn-pdf" onclick="pdfComprobante('descargar')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M6 2h9l5 5v15H6z"/><path fill="#c62828" d="M15 2v5h5"/><text x="13" y="18" font-size="6.5" font-weight="bold" text-anchor="middle" fill="#c62828" font-family="Arial">PDF</text></svg> Descargar PDF</button>
-      ${navigator.canShare ? '<button class="btn-wsp" onclick="pdfComprobante(\'compartir\')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="#25a244" d="M8.5 8.5c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.6 1.1 1.6 2 2.7 2.6.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.5-.6.4-1.5.6-2.6.2a10 10 0 0 1-5.4-5c-.5-1.2-.4-2.4.3-3.2z"/></svg> Compartir (WhatsApp)</button>' : ''}
+      ${(navigator.canShare || SAMSUNG) ? '<button class="btn-wsp" onclick="pdfComprobante(\'compartir\')"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="#25a244" d="M8.5 8.5c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.2 0 .4-.1.6l-.5.6c-.1.1-.2.3 0 .5.6 1.1 1.6 2 2.7 2.6.2.1.4.1.5-.1l.6-.7c.2-.2.3-.2.6-.1l1.8.9c.2.1.4.2.4.4 0 .5-.2 1.2-.7 1.5-.6.4-1.5.6-2.6.2a10 10 0 0 1-5.4-5c-.5-1.2-.4-2.4.3-3.2z"/></svg> Compartir (WhatsApp)</button>' : ''}
       <span id="pdf-msg-${destino}" class="info"></span>
     </div>
 <div class="rec-panel">
@@ -1701,6 +1784,19 @@ async function armarPdfRecibo(r) {
   return await doc.save();
 }
 
+// Samsung Internet no deja pasarle archivos a WhatsApp: ahí se descarga el PDF y se abre WhatsApp con el resumen escrito
+const SAMSUNG = /SamsungBrowser/i.test(navigator.userAgent);
+function textoWhatsapp(c) {
+  const h = c.h, tipo = c.recibo ? 'Recibo' : (TIPOS[h.tipodocum] || 'Comprobante');
+  const nro = c.recibo ? c.recibo.numero : String(h.numfactu).padStart(6, '0');
+  return `${tipo} ${nro} del ${fecha(h.fecha)}\nCliente: ${h.nombre || ''}\n(Te adjunto el PDF)`;
+}
+const linkWhatsapp = c => 'whatsapp://send?text=' + encodeURIComponent(textoWhatsapp(c));
+function descargarBlob(blob, archivo) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = archivo; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+
 function prepararPdf() {   // arma el PDF por adelantado (el celular solo deja compartir si se hace enseguida del toque)
   const c = compActual; if (!c || c.pdfProm) return;
   const boton = () => document.querySelector('#' + c.msg.replace('pdf-msg-', '') + ' .btn-wsp');
@@ -1726,15 +1822,21 @@ async function pdfComprobante(accion) {
     const bytes = c.pdfBytes;
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const file = new File([blob], archivo, { type: 'application/pdf' });
+    if (accion === 'compartir' && (SAMSUNG || c.planB)) {
+      descargarBlob(blob, archivo);
+      location.href = linkWhatsapp(c);
+      $(c.msg).innerHTML = 'PDF descargado. En WhatsApp elegí el contacto y adjuntalo con el clip 📎 → Documento → Descargas.';
+      return;
+    }
     if (accion === 'compartir') {
       if (!(navigator.canShare && navigator.canShare({ files: [file] }))) { $(c.msg).textContent = 'Este navegador no permite compartir archivos. Usá el botón PDF.'; return; }
       try { await navigator.share({ files: [file] }); }
       catch (e) {
         if (e.name === 'AbortError') { $(c.msg).textContent = ''; return; }
         if (tuvoQueEsperar) { $(c.msg).textContent = 'PDF listo: tocá WhatsApp otra vez.'; return; }
-        $(c.msg).textContent = 'El celular no dejó compartir (' + e.name + ': ' + e.message + '). Te lo descargo: compartilo desde Descargas.';
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = archivo; a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        // este navegador no deja compartir archivos: de acá en más usa el plan B
+        c.planB = true; descargarBlob(blob, archivo);
+        $(c.msg).innerHTML = `PDF descargado. <a href="${linkWhatsapp(c)}"><b>Abrir WhatsApp</b></a> y adjuntalo desde Descargas.`;
         return;
       }
     } else {
