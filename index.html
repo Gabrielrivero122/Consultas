@@ -1769,7 +1769,7 @@ async function facturasACobrar() {
     <table><tr><th>Fecha factura</th><th>Fecha vto.</th><th>Cliente</th><th>Nombre</th><th class="n">Importe</th><th class="n">Días</th><th></th></tr>` +
     filas.map((f, i) => `<tr class="${clase(f.d)}" title="Factura ${nroComp(f.numfactu)}${Number(f.m_cancel) ? ' — total ' + num(f.montot) + ', pagado a cuenta ' + num(f.m_cancel) : ''}">
       <td>${fecha(f.fecha)}</td><td>${fecha(f.vence)}</td><td class="n">${f.cliente}</td><td>${esc(f.nombre)}</td>
-      <td class="n">${num(f.saldo)}</td><td class="n">${f.d > 0 ? f.d : '-----'}</td>
+      <td class="n">${num(f.saldo)}</td><td class="n">${f.d}</td>
       <td class="c-lupa"><button class="lupa" title="Ver factura" aria-label="Ver factura" onclick="verComprobante(${i}, listaCobrar, 'f-det')"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="#e3f2fd" stroke="#1f4e79" stroke-width="2.4"/><path d="M15 15l5.5 5.5" stroke="#1f4e79" stroke-width="3" stroke-linecap="round"/></svg></button></td></tr>`).join('') +
     `<tr class="total venc"><td colspan="4">VENCIDO (${cantVenc} facturas)</td><td class="n">${num(vencido)}</td><td></td><td></td></tr>
      <tr class="total"><td colspan="4">A VENCER (${filas.length - cantVenc} facturas)</td><td class="n">${num(total - vencido)}</td><td></td><td></td></tr>
@@ -1777,7 +1777,7 @@ async function facturasACobrar() {
   listaCobrar = filas;
   $('f-xls').onclick = () => descargarCSV('Facturas a cobrar ' + (cli ? cli.nombre + ' ' : '') + iso(new Date()),
     ['Fecha factura', 'Fecha vto.', 'Cliente', 'Nombre', 'Factura', 'Importe', 'Días'],
-    filas.map(f => [fecha(f.fecha), fecha(f.vence), f.cliente, f.nombre, nroComp(f.numfactu), Number(f.saldo), f.d > 0 ? f.d : '']));
+    filas.map(f => [fecha(f.fecha), fecha(f.vence), f.cliente, f.nombre, nroComp(f.numfactu), Number(f.saldo), f.d]));
 }
 
 // ---------- cuenta corriente de un cliente (lupa en Saldos) ----------
