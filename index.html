@@ -259,6 +259,29 @@
     section .fila:has(> input[type=date]) > select { width: max-content; }
     section .fila:has(> input[type=date]) > button, section .fila:has(> input[type=date]) > .info { grid-column: 1 / -1; justify-self: start; margin: 0; }
   }
+  /* cartel de cumpleaños */
+  #cumple { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.35); overflow: hidden; animation: aparecer .4s ease-out; }
+  #cumple.saliendo { animation: desaparecer .5s ease-in forwards; }
+  @keyframes aparecer { from { opacity: 0; } } @keyframes desaparecer { to { opacity: 0; } }
+  .cumple-caja { position: relative; z-index: 2; background: #fff; border-radius: 18px; padding: 34px 48px 26px; text-align: center; max-width: 88vw;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35); animation: rebote .7s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes rebote { from { transform: scale(.4); } }
+  .cumple-torta { font-size: 46px; line-height: 1; }
+  .cumple-tit { font-family: 'Chewy', 'Comic Sans MS', cursive; font-size: 56px; line-height: 1.05; margin-top: 6px; white-space: nowrap; }
+  .cumple-tit span { display: inline-block; text-shadow: 2px 2px 0 rgba(0,0,0,.18); }
+  .cumple-nom { font-family: 'Chewy', 'Comic Sans MS', cursive; font-size: 44px; color: #c2185b; margin-top: 4px; }
+  .cumple-msj { font-family: 'Caveat', cursive; font-weight: 700; font-size: 32px; color: #37474f; margin-top: 14px; }
+  .cumple-firma { font-family: 'Caveat', cursive; font-weight: 700; font-size: 30px; color: #1f4e79; margin-top: 8px; text-align: right; }
+  .cumple-ayuda { margin-top: 16px; color: #90a4ae; font-size: 13px; }
+  .cumple-ayuda b { color: #c2185b; }
+  .cumple-globo { position: absolute; top: -70px; animation: flotar 3s ease-in-out infinite; }
+  @keyframes flotar { 50% { transform: translateY(-8px); } }
+  .cumple-conf { position: absolute; top: -20px; width: 9px; height: 14px; border-radius: 2px; animation: caer linear infinite; }
+  @keyframes caer { to { transform: translateY(110vh) rotate(720deg); } }
+  @media (max-width: 600px) { .cumple-caja { padding: 28px 20px 20px; } .cumple-tit { font-size: 40px; } .cumple-nom { font-size: 34px; }
+    .cumple-msj { font-size: 26px; } .cumple-firma { font-size: 24px; } .cumple-globo { transform: scale(.75); } }
+  .txt-corto { display: none; }
+  @media (max-width: 700px) { .txt-largo { display: none; } .txt-corto { display: inline; } }
   @media (max-width: 360px) { section .fila.rapidos { grid-template-columns: repeat(2, 1fr); } }
   /* Clave: en lugar de puntitos se ven lapicitos */
   .clave-wrap { position: relative; margin-bottom: 12px; }
@@ -369,7 +392,7 @@
         <label></label>
         <button class="link" onclick="rango('u','mes')">Este mes</button>
         <button class="link" onclick="rango('u','anterior')">Mes anterior</button>
-        <button class="link" onclick="rango('u','30')">Últimos 30 días</button>
+        <button class="link" onclick="rango('u','30')"><span class="txt-largo">Últimos</span><span class="txt-corto">Últ.</span> 30 días</button>
         <button class="link" onclick="rango('u','anio')">Este año</button>
       </div>
       <div class="fila">
@@ -418,7 +441,7 @@
         <label></label>
         <button class="link" onclick="rango('c','mes')">Este mes</button>
         <button class="link" onclick="rango('c','anterior')">Mes anterior</button>
-        <button class="link" onclick="rango('c','30')">Últimos 30 días</button>
+        <button class="link" onclick="rango('c','30')"><span class="txt-largo">Últimos</span><span class="txt-corto">Últ.</span> 30 días</button>
         <button class="link" onclick="rango('c','anio')">Este año</button>
       </div>
       <div class="fila">
@@ -578,6 +601,54 @@ function ofrecerHuella() {
   };
 }
 
+// ---------- cartel de cumpleaños (5 de enero, usuario de Florchu) ----------
+const CUMPLE = { email: 'maria_florencya@hotmail.com', mes: 1, dia: 5, segundos: 10 };
+let emailActual = '', conPresentacion = false, mostrandoCumple = false;
+function tocaCumple() {
+  const hoy = new Date();
+  if (emailActual !== CUMPLE.email || hoy.getMonth() + 1 !== CUMPLE.mes || hoy.getDate() !== CUMPLE.dia || mostrandoCumple) return false;
+  try { return localStorage.getItem('cumple_visto') !== String(hoy.getFullYear()); } catch (x) { return true; }
+}
+function mostrarCumple(despues) {
+  if (!tocaCumple()) { if (despues) despues(); return; }
+  mostrandoCumple = true;
+  try { localStorage.setItem('cumple_visto', String(new Date().getFullYear())); } catch (x) {}
+  const cols = ['#e53935', '#1e88e5', '#fdd835', '#43a047', '#8e24aa', '#fb8c00'];
+  const globo = (col, estilo, tam) => `<svg class="cumple-globo" style="${estilo}" width="${tam}" height="${tam * 1.7}" viewBox="0 0 70 120"><ellipse cx="35" cy="38" rx="28" ry="34" fill="${col}"/><ellipse cx="25" cy="26" rx="7" ry="10" fill="#fff" opacity=".35"/><path d="M31 71 L39 71 L35 77 Z" fill="${col}"/><path d="M35 77 Q28 95 38 118" stroke="#78909c" fill="none"/></svg>`;
+  const titulo = [...'¡Feliz Cumple!'].map((c, i) => c === ' ' ? ' ' : `<span style="color:${cols[i % 6]};transform:rotate(${i % 2 ? 4 : -4}deg)">${c}</span>`).join('');
+  const d = document.createElement('div'); d.id = 'cumple';
+  d.innerHTML = `<div class="cumple-caja">
+      ${globo('#e53935', 'left:-34px', 70)}${globo('#1e88e5', 'right:-30px;top:-60px;animation-delay:.8s', 70)}${globo('#fdd835', 'right:14px;top:-84px;animation-delay:1.5s', 60)}
+      <div class="cumple-torta">🎂</div>
+      <div class="cumple-tit">${titulo}</div>
+      <div class="cumple-nom">Florchu</div>
+      <div class="cumple-msj">Que tengas un día hermoso.</div>
+      <div class="cumple-firma">Gabriel, tu Fito Páez 😂</div>
+      <div class="cumple-ayuda">Podés continuar en <b>${CUMPLE.segundos}</b> segundos…</div>
+    </div>`;
+  for (let i = 0; i < 70; i++) {
+    const c = document.createElement('div'); c.className = 'cumple-conf';
+    Object.assign(c.style, { background: cols[i % 6], left: Math.random() * 100 + 'vw', animationDuration: (4 + Math.random() * 4) + 's', animationDelay: (-Math.random() * 8) + 's' });
+    d.append(c);
+  }
+  document.body.append(d);
+  const ayuda = d.querySelector('.cumple-ayuda');
+  let quedan = CUMPLE.segundos;
+  const reloj = setInterval(() => {
+    quedan--;
+    if (quedan > 0) { ayuda.querySelector('b').textContent = quedan; return; }
+    clearInterval(reloj);
+    ayuda.textContent = 'Mové el mouse o tocá la pantalla para continuar';
+    const eventos = ['mousemove', 'touchstart', 'keydown', 'click', 'wheel'];
+    const cerrar = () => {
+      eventos.forEach(ev => document.removeEventListener(ev, cerrar));
+      d.classList.add('saliendo');
+      setTimeout(() => { d.remove(); mostrandoCumple = false; if (despues) despues(); }, 500);
+    };
+    setTimeout(() => eventos.forEach(ev => document.addEventListener(ev, cerrar, { passive: true })), 300);
+  }, 1000);
+}
+
 function mostrarPresentacion() {
   const p = $('presentacion');
   p.classList.remove('saliendo', 'abollando'); p.hidden = false;
@@ -587,9 +658,10 @@ function mostrarPresentacion() {
     if (Date.now() - desde < 800) return;          // ignora el movimiento del mismo clic de "Entrar"
     ['mousemove', 'touchstart', 'keydown', 'click', 'wheel'].forEach(ev => document.removeEventListener(ev, cerrar));
     document.body.classList.remove('presentando');
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { p.hidden = true; return; }
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { p.hidden = true; conPresentacion = false; mostrarCumple(); return; }
     p.classList.add('abollando');                   // se abolla como un papel y sale volando
-    setTimeout(() => { p.hidden = true; p.classList.remove('abollando'); if (!entroConHuella) ofrecerHuella(); }, 1350);
+    setTimeout(() => { p.hidden = true; p.classList.remove('abollando'); conPresentacion = false;
+      mostrarCumple(() => { if (!entroConHuella) ofrecerHuella(); }); }, 1350);
   };
   ['mousemove', 'touchstart', 'keydown', 'click', 'wheel'].forEach(ev => document.addEventListener(ev, cerrar, { passive: true }));
 }
@@ -763,7 +835,7 @@ sb.auth.getSession().then(({ data }) => mostrar(data.session));
 
 let iniciado = false;
 function mostrar(sesion) {
-  if (sesion && conGoma) { conGoma = false; animarPintura().then(() => { mostrar(sesion); mostrarPresentacion(); }); return; }
+  if (sesion && conGoma) { conGoma = false; animarPintura().then(() => { conPresentacion = true; mostrar(sesion); mostrarPresentacion(); }); return; }
   $('login').hidden = !!sesion;
   document.body.classList.toggle('adentro', !!sesion);
   if (!sesion) { $('clave').value = ''; $('clave-lapices').innerHTML = ''; setTimeout(() => ($('email').value ? $('clave') : $('email')).focus(), 0); }
@@ -773,6 +845,8 @@ function mostrar(sesion) {
     $('menu-nombre').textContent = aUsuario(sesion.user.email);
     $('avatar').textContent = (aUsuario(sesion.user.email)[0] || '?').toUpperCase();
     esAdmin = (sesion.user.email || '').toLowerCase() === ADMIN;
+    emailActual = (sesion.user.email || '').toLowerCase();
+    if (!conPresentacion) setTimeout(() => { if (!conPresentacion) mostrarCumple(); }, 400);   // entró con huella o ya tenía la sesión abierta
     if (!iniciado) { iniciado = true; iniciar(); }
   }
 }
