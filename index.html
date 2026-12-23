@@ -1355,7 +1355,7 @@ async function stockValorizado() {
   const max = grupos[0].imp || 1;
   $('s-res').innerHTML = `<div class="mov-panel val-panel">
     <div class="mov-cab val-cab"><div class="mov-tit"><span style="font-size:28px">💰</span><div><div class="mov-t1">Stock valorizado</div>
-      <div class="mov-t2">Stock × unidades por caja × costo, por rubro <span>${filtrar ? '(rubros seleccionados)' : '(todos los rubros)'}</span></div></div></div>
+      <div class="mov-t2">Stock × unidades por caja × costo, por rubro <span>${filtrar ? '(no incluye: ' + esc(rubros.filter(x => !marcados.includes(x)).map(txtRubro).join(', ')) + ')' : '(todos los rubros)'}</span></div></div></div>
       <button class="mov-cerrar" onclick="$('s-res').innerHTML='';$('s-mov').innerHTML=''" title="Cerrar">✕</button></div>
     <div class="mov-chips">
       <div class="mov-chip"><span>Total valorizado</span><b>$ ${num(total)}</b></div>
@@ -1377,6 +1377,8 @@ function valorizadoRubro(rubro) {
   const lista = valArts.filter(p => p.rubro === rubro).sort((a, b) => b.imp - a.imp);   // el que más plata tiene primero
   const total = lista.reduce((s, p) => s + p.imp, 0), unid = lista.reduce((s, p) => s + p.st, 0);
   const nom = txtRubro(rubro) || 'Sin rubro';
+  const conCaja = lista.some(p => p.pe > 1);   // si todos son de a 1 (librería), no hace falta la columna
+  const colCaja = v => conCaja ? `<td class="n mob-no">${v}</td>` : '';
   $('s-mov').innerHTML = `<div class="mov-panel val-panel vdet-panel">
     <div class="mov-cab val-cab vdet-cab"><div class="mov-tit"><span style="font-size:28px">🔎</span><div><div class="mov-t1">${esc(nom)}</div>
       <div class="mov-t2">Detalle del stock valorizado <span>— tocá el título de una columna para ordenar</span></div></div></div>
@@ -1387,12 +1389,12 @@ function valorizadoRubro(rubro) {
       <div class="mov-chip"><span>Unidades</span><b>${ent(unid)}</b></div>
     </div>
     <div class="fila" style="justify-content:flex-end"><button class="btn-xls" id="valr-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button></div>
-    <table class="val-tabla vdet-tabla"><tr><th class="mob-no">Código</th><th>Producto</th><th class="n">Cantidad</th><th class="n mob-no">Unid. x caja</th><th class="n mob-no">Costo</th><th class="n desc" data-orden="desc">Importe</th><th class="n mob-no">%</th></tr>` +
-    lista.map(p => `<tr><td class="mob-no">${esc(p.codigo)}</td><td><b>${esc(p.descripcion)}</b></td><td class="n">${ent(p.st)}</td><td class="n mob-no">${ent(p.pe)}</td><td class="n mob-no">${num(p.co)}</td>
+    <table class="val-tabla vdet-tabla"><tr><th class="mob-no">Código</th><th>Producto</th><th class="n">Cantidad</th>${conCaja ? '<th class="n mob-no">Unid. x caja</th>' : ''}<th class="n mob-no">Costo</th><th class="n desc" data-orden="desc">Importe</th><th class="n mob-no">%</th></tr>` +
+    lista.map(p => `<tr><td class="mob-no">${esc(p.codigo)}</td><td><b>${esc(p.descripcion)}</b></td><td class="n">${ent(p.st)}</td>${colCaja(ent(p.pe))}<td class="n mob-no">${num(p.co)}</td>
       <td class="n imp">${num(p.imp)}</td><td class="n mob-no">${num(total ? p.imp / total * 100 : 0, 1)}%</td></tr>`).join('') +
-    `<tr class="total"><td class="mob-no"></td><td>TOTAL ${esc(nom)}</td><td class="n">${ent(unid)}</td><td class="mob-no"></td><td class="mob-no"></td><td class="n">${num(total)}</td><td class="n mob-no">100%</td></tr></table></div>`;
-  $('valr-xls').onclick = () => descargarCSV('Stock valorizado ' + nom + ' ' + iso(new Date()), ['Código', 'Producto', 'Cantidad', 'Unid. x caja', 'Costo', 'Importe'],
-    lista.map(p => [p.codigo, p.descripcion, p.st, p.pe, p.co, Number(p.imp.toFixed(2))]));
+    `<tr class="total"><td class="mob-no"></td><td>TOTAL ${esc(nom)}</td><td class="n">${ent(unid)}</td>${colCaja('')}<td class="mob-no"></td><td class="n">${num(total)}</td><td class="n mob-no">100%</td></tr></table></div>`;
+  $('valr-xls').onclick = () => descargarCSV('Stock valorizado ' + nom + ' ' + iso(new Date()), ['Código', 'Producto', 'Cantidad', ...(conCaja ? ['Unid. x caja'] : []), 'Costo', 'Importe'],
+    lista.map(p => [p.codigo, p.descripcion, p.st, ...(conCaja ? [p.pe] : []), p.co, Number(p.imp.toFixed(2))]));
   $('s-mov').scrollIntoView({ behavior: 'smooth' });
 }
 
