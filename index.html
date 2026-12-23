@@ -1441,14 +1441,15 @@ async function verComprobante(i, lista = listaComp, destino = 'c-det') {
     <div class="cabcomp">
       <b>${TIPOS[h.tipodocum] || h.tipodocum} ${nroComp(h.numfactu)}</b>${h.anulada === 'S' ? ' — <b style="color:#b00020">ANULADA</b>' : ''}
       — Fecha: ${fecha(h.fecha)}<br>
-      Cliente: <b>${esc(h.nombre)}</b> (${h.cliente})${h.cuit ? ' — CUIT ' + esc(h.cuit) : ''}<br>
-      ${h.direccion ? esc(h.direccion) + ' — ' : ''}${esc(h.localidad || '')} ${h.cp ? '(' + esc(h.cp) + ')' : ''}
+      Cliente: <b>${esc(h.nombre)}</b> (${h.cliente})${destino !== 'f-det' && h.cuit ? ' — CUIT ' + esc(h.cuit) : ''}<br>
+      ${destino === 'f-det' ? '' : (h.direccion ? esc(h.direccion) + ' — ' : '') + esc(h.localidad || '') + ' ' + (h.cp ? '(' + esc(h.cp) + ')' : '')}
     </div>
     <table><tr><th>Código</th><th>Descripción</th><th class="n">Cant.</th><th class="n">P. unit.</th><th class="n">Dto.</th><th class="n">Total</th></tr>
       ${filas}
       <tr class="total"><td colspan="5">Total del comprobante</td><td class="n">${num(h.montot)}</td></tr>
     </table>`;
   $(destino).scrollIntoView({ behavior: 'smooth' });
+  prepararPdf();
 }
 
 // ================== PDF DEL COMPROBANTE (igual que el del bot) ==================
@@ -1626,6 +1627,7 @@ async function verRecibo(h, det, destino) {
       <div class="rec-letras">${esc(rec.letras)}</div>
     </div>`;
   $(destino).scrollIntoView({ behavior: 'smooth' });
+  prepararPdf();
 }
 
 async function armarPdfRecibo(r) {
@@ -1699,29 +1701,41 @@ async function armarPdfRecibo(r) {
   return await doc.save();
 }
 
+function prepararPdf() {   // arma el PDF por adelantado (el celular solo deja compartir si se hace enseguida del toque)
+  const c = compActual; if (!c || c.pdfProm) return;
+  c.pdfProm = (c.recibo ? armarPdfRecibo(c.recibo) : armarPdf(c)).then(b => (c.pdfBytes = b)).catch(() => (c.pdfProm = null));
+}
 async function pdfComprobante(accion) {
   if (!compActual) return;
-  const h = compActual.h;
+  const c = compActual, h = c.h;
   const titulo = h.tipodocum === 2 ? 'Nota_de_Credito' : 'Presupuesto';
   const nom = String(h.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
   const archivo = compActual.recibo
     ? `RC_${String(h.numfactu).padStart(6, '0')}_${(h.fecha || '').slice(0, 10)}_${nom}.pdf`   // como recibo.cs
     : `${titulo}_${nroComp(h.numfactu)}_${nom}.pdf`;
-  $(compActual.msg).textContent = 'Generando PDF...';
+  if (!c.pdfBytes) $(c.msg).textContent = 'Generando PDF...';
   try {
-    const bytes = compActual.recibo ? await armarPdfRecibo(compActual.recibo) : await armarPdf(compActual);
+    let tuvoQueEsperar = false;
+    if (!c.pdfBytes) { tuvoQueEsperar = true; prepararPdf(); await c.pdfProm; if (!c.pdfBytes) c.pdfBytes = c.recibo ? await armarPdfRecibo(c.recibo) : await armarPdf(c); }
+    const bytes = c.pdfBytes;
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const file = new File([blob], archivo, { type: 'application/pdf' });
-    if (accion === 'compartir' && navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ files: [file], title: archivo });
+    if (accion === 'compartir') {
+      if (!(navigator.canShare && navigator.canShare({ files: [file] }))) { $(c.msg).textContent = 'Este navegador no permite compartir archivos. Usá el botón PDF.'; return; }
+      try { await navigator.share({ files: [file] }); }
+      catch (e) {
+        if (e.name === 'AbortError') { $(c.msg).textContent = ''; return; }
+        if (e.name === 'NotAllowedError' || tuvoQueEsperar) { $(c.msg).textContent = 'PDF listo: tocá WhatsApp otra vez.'; return; }
+        throw e;
+      }
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = archivo; a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     }
-    $(compActual.msg).textContent = '';
+    $(c.msg).textContent = '';
   } catch (e) {
-    $(compActual.msg).textContent = e.name === 'AbortError' ? '' : 'No se pudo generar el PDF: ' + e.message;
+    $(c.msg).textContent = e.name === 'AbortError' ? '' : 'No se pudo generar el PDF: ' + e.message;
   }
 }
 
