@@ -1440,8 +1440,8 @@ async function verComprobante(i, lista = listaComp, destino = 'c-det') {
       <span id="pdf-msg-${destino}" class="info"></span>
     </div>
     <div class="cabcomp">
-      <span style="white-space:nowrap"><b>${TIPOS[h.tipodocum] || h.tipodocum} ${nroComp(h.numfactu)}</b> — Fecha: ${fecha(h.fecha)}</span>${h.anulada === 'S' ? ' — <b style="color:#b00020">ANULADA</b>' : ''}<br>
-      Cliente: <b>${esc(h.nombre)}</b> (${h.cliente})${destino !== 'f-det' && h.cuit ? ' — CUIT ' + esc(h.cuit) : ''}<br>
+      <span style="white-space:nowrap"><b>${TIPOS[h.tipodocum] || h.tipodocum} ${String(h.numfactu).padStart(6, '0')}</b> — Fecha: ${fecha(h.fecha)}</span>${h.anulada === 'S' ? ' — <b style="color:#b00020">ANULADA</b>' : ''}<br>
+      Cliente: <b>${esc(h.nombre)}</b>${destino !== 'f-det' && h.cuit ? ' — CUIT ' + esc(h.cuit) : ''}<br>
       ${destino === 'f-det' ? '' : (h.direccion ? esc(h.direccion) + ' — ' : '') + esc(h.localidad || '') + ' ' + (h.cp ? '(' + esc(h.cp) + ')' : '')}
     </div>
     <table><tr><th>Código</th><th>Descripción</th><th class="n">Cant.</th><th class="n">P. unit.</th><th class="n">Dto.</th><th class="n">Total</th></tr>
@@ -1703,7 +1703,13 @@ async function armarPdfRecibo(r) {
 
 function prepararPdf() {   // arma el PDF por adelantado (el celular solo deja compartir si se hace enseguida del toque)
   const c = compActual; if (!c || c.pdfProm) return;
-  c.pdfProm = (c.recibo ? armarPdfRecibo(c.recibo) : armarPdf(c)).then(b => (c.pdfBytes = b)).catch(() => (c.pdfProm = null));
+  const boton = () => document.querySelector('#' + c.msg.replace('pdf-msg-', '') + ' .btn-wsp');
+  const estado = listo => { const b = boton(); if (b) { b.disabled = !listo; b.style.opacity = listo ? '' : '.55'; } };
+  estado(false);
+  if (document.getElementById(c.msg)) $(c.msg).textContent = 'Preparando PDF...';
+  c.pdfProm = (c.recibo ? armarPdfRecibo(c.recibo) : armarPdf(c))
+    .then(b => { c.pdfBytes = b; if (compActual === c) { estado(true); $(c.msg).textContent = ''; } })
+    .catch(e => { c.pdfProm = null; if (compActual === c) { estado(true); $(c.msg).textContent = 'No se pudo preparar el PDF: ' + e.message; } });
 }
 async function pdfComprobante(accion) {
   if (!compActual) return;
@@ -1725,8 +1731,11 @@ async function pdfComprobante(accion) {
       try { await navigator.share({ files: [file] }); }
       catch (e) {
         if (e.name === 'AbortError') { $(c.msg).textContent = ''; return; }
-        if (e.name === 'NotAllowedError' || tuvoQueEsperar) { $(c.msg).textContent = 'PDF listo: tocá WhatsApp otra vez.'; return; }
-        throw e;
+        if (tuvoQueEsperar) { $(c.msg).textContent = 'PDF listo: tocá WhatsApp otra vez.'; return; }
+        $(c.msg).textContent = 'El celular no dejó compartir (' + e.name + ': ' + e.message + '). Te lo descargo: compartilo desde Descargas.';
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = archivo; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+        return;
       }
     } else {
       const a = document.createElement('a');
