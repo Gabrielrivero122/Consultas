@@ -964,7 +964,7 @@ function elegirCliente(div, numero, nombre) {
   clienteElegido[div] = { numero, nombre };
   $(div + '-res').innerHTML = '';
   setTimeout(() => { if (alCambiarCliente[div]) alCambiarCliente[div](); }, 0);
-  $(div + '-sel').innerHTML = `<span class="elegido">${esc(nombre)} (${numero})</span>
+  $(div + '-sel').innerHTML = `<span class="elegido">${esc(nombre)}${div === 'u-cli' ? '' : ' (' + numero + ')'}</span>
     <button class="link" onclick="quitarCliente('${div}')">quitar</button>`;
 }
 function quitarCliente(div) { delete clienteElegido[div]; $(div + '-sel').innerHTML = ''; if (alCambiarCliente[div]) alCambiarCliente[div](); }
@@ -1160,7 +1160,7 @@ async function resumenPorCliente(txt, desde, hasta) {
   filas.forEach(r => {
     if (r.descripcion !== prod) { cerrar(); prod = r.descripcion; sub = 0; cant = 0; }
     sub += r.u; cant++; total += r.u;
-    html += `<tr><td class="n">${ent(r.u)}</td><td>${esc(r.descripcion)}</td><td>${esc(r.nombre)} (${r.cliente})</td></tr>`;
+    html += `<tr><td class="n">${ent(r.u)}</td><td>${esc(r.descripcion)}</td><td>${esc(r.nombre)}</td></tr>`;
   });
   cerrar();
   $('u-res').innerHTML = titulo + `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
