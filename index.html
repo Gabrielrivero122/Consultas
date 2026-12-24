@@ -1810,7 +1810,16 @@ async function subirPdf(c) {
   if (up.error) throw up.error;
   const { data, error: e } = await sb.storage.from('comprobantes').createSignedUrl(ruta, 7 * 24 * 3600, { download: nombreArchivo(c) });
   if (e) throw e;
-  return (c.pdfUrl = data.signedUrl);
+  // link corto: .../Consultas/p?k=CODIGO (p.html busca el link largo y redirige). Si falla, va el largo.
+  try {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    const codigo = Array.from(crypto.getRandomValues(new Uint8Array(10)), x => abc[x % abc.length]).join('');
+    const ins = await sb.from('links_pdf').insert({ codigo, url: data.signedUrl, expira: new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString() });
+    if (ins.error) throw ins.error;
+    return (c.pdfUrl = 'https://gabrielrivero122.github.io/Consultas/p.html?k=' + codigo);
+  } catch (x) {
+    return (c.pdfUrl = data.signedUrl);
+  }
 }
 const linkWhatsapp = c => 'whatsapp://send?text=' + encodeURIComponent(textoWhatsapp(c));
 function descargarBlob(blob, archivo) {

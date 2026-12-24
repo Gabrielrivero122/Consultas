@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lo Pedis Lo Tenes - Comprobante</title>
+<link rel="icon" href="favicon.png">
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         font-family: Arial, sans-serif; background: #1f4e79; color: #263238; }
+  .caja { background: #fff; border-radius: 14px; padding: 28px 30px; text-align: center; max-width: 86vw; box-shadow: 0 10px 30px rgba(0,0,0,.3); }
+  .marca { font-size: 22px; font-weight: bold; color: #1f4e79; }
+  .seguro { display: inline-block; margin-top: 6px; background: #e8f5e9; color: #2e7d32; border-radius: 12px; padding: 3px 10px; font-size: 13px; font-weight: bold; }
+  .txt { margin-top: 18px; font-size: 16px; }
+  .err { color: #b00020; }
+  a.boton { display: inline-block; margin-top: 16px; background: #c62828; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 8px; font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="caja">
+  <div class="marca">Lo Pedis Lo Tenes</div>
+  <div class="seguro">🔒 Link seguro</div>
+  <div class="txt" id="txt">Abriendo el comprobante...</div>
+</div>
+<script src="config.js"></script>
+<script>
+(async () => {
+  const txt = document.getElementById('txt');
+  const k = new URLSearchParams(location.search).get('k') || '';
+  if (!/^[A-Za-z0-9]{6,20}$/.test(k)) { txt.innerHTML = '<span class="err">Link incompleto.</span>'; return; }
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/link_pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY },
+      body: JSON.stringify({ p_codigo: k })
+    });
+    const url = r.ok ? await r.json() : null;
+    if (!url) { txt.innerHTML = '<span class="err">Este link venció o no existe.</span><br>Pedí que te manden el comprobante de nuevo.'; return; }
+    txt.innerHTML = 'Descargando el comprobante...<br><a class="boton" href="' + url.replace(/"/g, '&quot;') + '">Si no empieza, tocá acá</a>';
+    location.replace(url);
+  } catch (e) {
+    txt.innerHTML = '<span class="err">No se pudo abrir el comprobante.</span><br>Revisá la conexión y volvé a tocar el link.';
+  }
+})();
+</script>
+</body>
+</html>
