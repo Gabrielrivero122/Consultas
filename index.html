@@ -1529,8 +1529,7 @@ async function verComprobante(i, lista = listaComp, destino = 'c-det') {
     </div>
     <div class="cabcomp">
       <span style="white-space:nowrap"><b>${TIPOS[h.tipodocum] || h.tipodocum} ${String(h.numfactu).padStart(6, '0')}</b> — Fecha: ${fecha(h.fecha)}</span>${h.anulada === 'S' ? ' — <b style="color:#b00020">ANULADA</b>' : ''}<br>
-      Cliente: <b>${esc(h.nombre)}</b>${destino !== 'f-det' && h.cuit ? ' — CUIT ' + esc(h.cuit) : ''}<br>
-      ${destino === 'f-det' ? '' : (h.direccion ? esc(h.direccion) + ' — ' : '') + esc(h.localidad || '') + ' ' + (h.cp ? '(' + esc(h.cp) + ')' : '')}
+      Cliente: <b>${esc(h.nombre)}</b>
     </div>
     <table><tr><th>Código</th><th>Descripción</th><th class="n">Cant.</th><th class="n">P. unit.</th><th class="n">Dto.</th><th class="n">Total</th></tr>
       ${filas}
@@ -1705,7 +1704,7 @@ async function verRecibo(h, det, destino) {
     </div>
 <div class="rec-panel">
       <div class="rec-cab"><div><div class="rec-tit">Recibo de Cobro</div>
-        <div>Sres.: <b>${esc(rec.cliente)}</b><br>${esc(rec.direccion)}</div></div>
+        <div>Sres.: <b>${esc(h.nombre || '')}</b></div></div>
         <div class="rec-num"><b>Nº ${rec.numero}</b><br>Fecha: ${rec.fecha}</div></div>
       ${rec.anulado ? '<div class="aviso" style="color:#b00020">COMPROBANTE ANULADO</div>' : ''}
       ${avisoFaltan}
