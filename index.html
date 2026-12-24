@@ -1793,7 +1793,24 @@ const SAMSUNG = /SamsungBrowser/i.test(navigator.userAgent);
 function textoWhatsapp(c) {
   const h = c.h, tipo = c.recibo ? 'Recibo' : (TIPOS[h.tipodocum] || 'Comprobante');
   const nro = c.recibo ? c.recibo.numero : String(h.numfactu).padStart(6, '0');
-  return `${tipo} ${nro} del ${fecha(h.fecha)}\nCliente: ${h.nombre || ''}\n(Te adjunto el PDF)`;
+  return (c.pdfUrl ? 'Lo Pedis Lo Tenes - *Link Seguro*\n' : '') + `${tipo} ${nro} del ${fecha(h.fecha)}\nCliente: ${h.nombre || ''}\n` +
+    (c.pdfUrl ? `Descargá el PDF acá:\n${c.pdfUrl}` : '(Te adjunto el PDF)');
+}
+function nombreArchivo(c) {
+  const h = c.h, titulo = h.tipodocum === 2 ? 'Nota_de_Credito' : 'Presupuesto';
+  const nom = String(h.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  return c.recibo ? `RC_${String(h.numfactu).padStart(6, '0')}_${(h.fecha || '').slice(0, 10)}_${nom}.pdf`   // como recibo.cs
+                  : `${titulo}_${nroCompLargo(h.numfactu)}_${nom}.pdf`;
+}
+// Sube el PDF a Supabase Storage (bucket "comprobantes", un archivo por comprobante) y arma un link que vence a los 7 días
+async function subirPdf(c) {
+  if (c.pdfUrl) return c.pdfUrl;
+  const h = c.h, ruta = `${h.tipodocum}_${h.letra || 'X'}_${h.numfactu}.pdf`;
+  const up = await sb.storage.from('comprobantes').upload(ruta, new Blob([c.pdfBytes], { type: 'application/pdf' }), { upsert: true, contentType: 'application/pdf' });
+  if (up.error) throw up.error;
+  const { data, error: e } = await sb.storage.from('comprobantes').createSignedUrl(ruta, 7 * 24 * 3600, { download: nombreArchivo(c) });
+  if (e) throw e;
+  return (c.pdfUrl = data.signedUrl);
 }
 const linkWhatsapp = c => 'whatsapp://send?text=' + encodeURIComponent(textoWhatsapp(c));
 function descargarBlob(blob, archivo) {
@@ -1808,17 +1825,17 @@ function prepararPdf() {   // arma el PDF por adelantado (el celular solo deja c
   estado(false);
   if (document.getElementById(c.msg)) $(c.msg).textContent = 'Preparando PDF...';
   c.pdfProm = (c.recibo ? armarPdfRecibo(c.recibo) : armarPdf(c))
-    .then(b => { c.pdfBytes = b; if (compActual === c) { estado(true); $(c.msg).textContent = ''; } })
+    .then(async b => {
+      c.pdfBytes = b;
+      if (SAMSUNG) { try { await subirPdf(c); } catch (x) { c.errSubida = x.message || String(x); } }
+      if (compActual === c) { estado(true); $(c.msg).textContent = ''; }
+    })
     .catch(e => { c.pdfProm = null; if (compActual === c) { estado(true); $(c.msg).textContent = 'No se pudo preparar el PDF: ' + e.message; } });
 }
 async function pdfComprobante(accion) {
   if (!compActual) return;
   const c = compActual, h = c.h;
-  const titulo = h.tipodocum === 2 ? 'Nota_de_Credito' : 'Presupuesto';
-  const nom = String(h.nombre || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
-  const archivo = compActual.recibo
-    ? `RC_${String(h.numfactu).padStart(6, '0')}_${(h.fecha || '').slice(0, 10)}_${nom}.pdf`   // como recibo.cs
-    : `${titulo}_${nroCompLargo(h.numfactu)}_${nom}.pdf`;
+  const archivo = nombreArchivo(c);
   if (!c.pdfBytes) $(c.msg).textContent = 'Generando PDF...';
   try {
     let tuvoQueEsperar = false;
@@ -1827,9 +1844,23 @@ async function pdfComprobante(accion) {
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const file = new File([blob], archivo, { type: 'application/pdf' });
     if (accion === 'compartir' && (SAMSUNG || c.planB)) {
+      if (c.pdfUrl) {   // el link ya está listo: WhatsApp se abre con el mensaje y el link al PDF
+        location.href = linkWhatsapp(c);
+        $(c.msg).textContent = 'Listo: el mensaje lleva el link al PDF (vence en 7 días).';
+        return;
+      }
+      if (!c.errSubida) {   // todavía no estaba subido: se sube y se ofrece el botón para abrir WhatsApp
+        try {
+          $(c.msg).textContent = 'Subiendo el PDF...';
+          await subirPdf(c);
+          $(c.msg).innerHTML = `PDF listo. <a href="${linkWhatsapp(c)}"><b>Tocá acá para abrir WhatsApp</b></a>`;
+          return;
+        } catch (x) { c.errSubida = x.message || String(x); }
+      }
+      // no se pudo subir: como antes, se descarga y se adjunta a mano
       descargarBlob(blob, archivo);
       location.href = linkWhatsapp(c);
-      $(c.msg).innerHTML = 'PDF descargado. En WhatsApp elegí el contacto y adjuntalo con el clip 📎 → Documento → Descargas.';
+      $(c.msg).innerHTML = 'No se pudo subir el PDF (' + esc(c.errSubida) + '). Quedó en Descargas: adjuntalo en WhatsApp con 📎 → Documento.';
       return;
     }
     if (accion === 'compartir') {
@@ -1839,8 +1870,11 @@ async function pdfComprobante(accion) {
         if (e.name === 'AbortError') { $(c.msg).textContent = ''; return; }
         if (tuvoQueEsperar) { $(c.msg).textContent = 'PDF listo: tocá WhatsApp otra vez.'; return; }
         // este navegador no deja compartir archivos: de acá en más usa el plan B
-        c.planB = true; descargarBlob(blob, archivo);
-        $(c.msg).innerHTML = `PDF descargado. <a href="${linkWhatsapp(c)}"><b>Abrir WhatsApp</b></a> y adjuntalo desde Descargas.`;
+        c.planB = true;
+        try { $(c.msg).textContent = 'Subiendo el PDF...'; await subirPdf(c);
+              $(c.msg).innerHTML = `PDF listo. <a href="${linkWhatsapp(c)}"><b>Tocá acá para abrir WhatsApp</b></a>`; }
+        catch (x) { c.errSubida = x.message || String(x); descargarBlob(blob, archivo);
+              $(c.msg).innerHTML = `PDF descargado. <a href="${linkWhatsapp(c)}"><b>Abrir WhatsApp</b></a> y adjuntalo desde Descargas.`; }
         return;
       }
     } else {
