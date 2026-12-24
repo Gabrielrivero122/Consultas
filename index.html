@@ -1101,13 +1101,22 @@ async function actualizado() {
 
 // ================== UNIDADES VENDIDAS ==================
 // Trae todas las filas de a 1000 (Supabase entrega como máximo 1000 por pedido)
+// Trae todas las filas de una consulta (Supabase entrega de a 1.000).
+// La primera tanda va sola; si hay más, pide las siguientes de a 4 al mismo tiempo en lugar de una por una.
 async function traerTodo(armar) {
-  let todo = [];
-  for (let i = 0; ; i += 1000) {
-    const { data, error: e } = await armar().range(i, i + 999);
-    if (e) return { error: e };
-    todo = todo.concat(data);
-    if (data.length < 1000) return { data: todo };
+  const P = 1000, JUNTAS = 4;
+  const pag = i => armar().range(i * P, i * P + P - 1);
+  const primera = await pag(0);
+  if (primera.error) return { error: primera.error };
+  let todo = primera.data;
+  if (primera.data.length < P) return { data: todo };
+  for (let desde = 1; ; desde += JUNTAS) {
+    const tandas = await Promise.all(Array.from({ length: JUNTAS }, (_, k) => pag(desde + k)));
+    for (const t of tandas) {
+      if (t.error) return { error: t.error };
+      todo = todo.concat(t.data);
+      if (t.data.length < P) return { data: todo };
+    }
   }
 }
 
@@ -1289,9 +1298,11 @@ const txtRubro = r => r === null || r === undefined ? '' : (nombreRubro.get(r) |
 const claveRubros = () => 'rubros_desmarcados_' + ($('usuario').textContent || '');
 
 async function cargarRubros() {
-  const { data, error: e } = await traerTodo(() => sb.from('articulos').select('rubro').order('rubro'));
+  // rubros que usan los artículos: con una sola consulta chiquita (rubros_en_uso); si no existe, como antes
+  let { data, error: e } = await sb.rpc('rubros_en_uso');
+  if (e) ({ data, error: e } = await traerTodo(() => sb.from('articulos').select('rubro').order('rubro')));
   if (e) { $('s-rub-resumen').textContent = 'no se pudieron cargar'; return; }
-  rubros = [...new Set(data.map(r => r.rubro).filter(r => r !== null))].sort((x, y) => x - y);
+  rubros = [...new Set(data.map(r => typeof r === 'object' && r !== null ? r.rubro : r).filter(r => r !== null && r !== undefined))].sort((x, y) => x - y);
   // Nombres de los rubros (tabla rubros); si no está, se muestra el número
   const { data: nom } = await sb.from('rubros').select('codigo,nombre');
   (nom || []).forEach(r => nombreRubro.set(r.codigo, r.nombre));
