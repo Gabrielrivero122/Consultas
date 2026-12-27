@@ -1141,6 +1141,26 @@ function buscarArticulos(txt, campos) {
   return q;
 }
 
+// Rubros elegidos en "Stock y precios": Unidades vendidas muestra solo esos (null = todos, sin filtro)
+let cacheRubrosU = { clave: null, codigos: null };
+async function codigosRubrosElegidos() {
+  const marcados = rubrosMarcados();
+  if (!rubros.length || marcados.length === rubros.length) return null;
+  const clave = marcados.join(',');
+  if (cacheRubrosU.clave === clave) return cacheRubrosU.codigos;
+  if (!marcados.length) return new Set();
+  const { data, error: e } = await traerTodo(() => sb.from('articulos').select('codigo').in('rubro', marcados).order('codigo'));
+  if (e) throw e;
+  cacheRubrosU = { clave, codigos: new Set(data.map(a => a.codigo)) };
+  return cacheRubrosU.codigos;
+}
+function avisoRubrosU() {
+  const marcados = rubrosMarcados();
+  if (!rubros.length || marcados.length === rubros.length) return '';
+  const fuera = rubros.filter(x => !marcados.includes(x)).map(txtRubro).join(', ');
+  return `<div class="info">Solo los rubros elegidos en Stock y precios (no incluye: ${esc(fuera)}).</div>`;
+}
+
 async function consultarUnidades() {
   error('u-msg'); $('u-res').innerHTML = '';
   const cli = clienteElegido['u-cli'];
@@ -1166,16 +1186,20 @@ async function consultarUnidades() {
   const { data, error: e } = await sb.rpc('unidades_por_cliente_web', { p_cliente: cli.numero, p_desde: desde, p_hasta: hasta });
   if (e) return error('u-msg', e);
   const pedidos = new Set(codigos);
+  let deRubros;
+  try { deRubros = await codigosRubrosElegidos(); } catch (x) { return error('u-msg', x); }
+  if (deRubros && !deRubros.size) { $('u-res').innerHTML = '<div class="aviso">No hay ningún rubro elegido en Stock y precios.</div>'; return; }
   const filas = data
     .filter(r => Math.round(Number(r.unidades)) !== 0)
     .filter(r => !pedidos.size || pedidos.has(r.codigo))
+    .filter(r => !deRubros || deRubros.has(r.codigo))
     .sort((x, y) => String(x.descripcion).localeCompare(String(y.descripcion)));
-  if (!filas.length) { $('u-res').innerHTML = titulo + '<div class="aviso">' + (txt ? 'No hay ventas de productos con "' + esc(txt) + '"' : 'No hay ventas') + ' a este cliente en ese período.</div>'; return; }
+  if (!filas.length) { $('u-res').innerHTML = titulo + avisoRubrosU() + '<div class="aviso">' + (txt ? 'No hay ventas de productos con "' + esc(txt) + '"' : 'No hay ventas') + ' a este cliente en ese período.</div>'; return; }
 
   let tu = 0, ti = 0;
   filas.forEach(r => { tu += Math.round(Number(r.unidades)); ti += Number(r.importe); });
   resumenU(cli, txt, desde, hasta, `${filas.length} productos · ${ent(tu)} unidades<br>$ ${num(ti)}`);
-  $('u-res').innerHTML = titulo +
+  $('u-res').innerHTML = titulo + avisoRubrosU() +
     `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
      <table class="unid"><tr><th class="n">Cantidad</th><th>Descripción</th><th class="n">Importe</th></tr>` +
     filas.map(r => `<tr><td class="n">${ent(r.unidades)}</td><td>${esc(r.descripcion)}</td><td class="n">${num(r.importe)}</td></tr>`).join('') +
@@ -1206,7 +1230,11 @@ async function resumenPorCliente(txt, desde, hasta) {
   const { data: arts, error: e1 } = await traerTodo(await armadorArticulos(txt, 'codigo'));
   if (e1) { $('u-res').innerHTML = ''; return error('u-msg', e1); }
   if (!arts.length) { $('u-res').innerHTML = titulo + '<div class="aviso">No hay productos que contengan "' + esc(txt) + '".</div>'; return; }
-  const { data, error: e } = await sb.rpc('unidades_por_producto', { p_codigos: arts.map(a => a.codigo), p_desde: desde, p_hasta: hasta });
+  let deRubros;
+  try { deRubros = await codigosRubrosElegidos(); } catch (x) { $('u-res').innerHTML = ''; return error('u-msg', x); }
+  const elegidos = arts.filter(a => !deRubros || deRubros.has(a.codigo));
+  if (!elegidos.length) { $('u-res').innerHTML = avisoRubrosU() + '<div class="aviso">Los productos con "' + esc(txt) + '" no son de los rubros elegidos en Stock y precios.</div>'; return; }
+  const { data, error: e } = await sb.rpc('unidades_por_producto', { p_codigos: elegidos.map(a => a.codigo), p_desde: desde, p_hasta: hasta });
   if (e) { $('u-res').innerHTML = ''; return error('u-msg', e); }
   const filas = data.map(r => ({ ...r, u: Math.round(Number(r.unidades)) })).filter(r => r.u !== 0)
     .sort((x, y) => String(x.descripcion).localeCompare(String(y.descripcion)) || y.u - x.u);
@@ -1220,7 +1248,7 @@ async function resumenPorCliente(txt, desde, hasta) {
     html += `<tr><td class="n">${ent(r.u)}</td><td>${esc(r.descripcion)}</td><td>${esc(r.nombre)}</td></tr>`;
   });
   cerrar();
-  $('u-res').innerHTML = titulo + `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
+  $('u-res').innerHTML = titulo + avisoRubrosU() + `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
     <table class="unid nosort"><tr><th class="n">Cantidad</th><th>Producto</th><th>Cliente</th></tr>${html}
     <tr class="total"><td class="n">${ent(total)}</td><td colspan="2">TOTAL GENERAL</td></tr></table>`;
   $('u-xls').onclick = () => descargarCSV('Ventas por cliente ' + txt, ['Cantidad', 'Producto', 'Cliente', 'Nro. cliente'],
