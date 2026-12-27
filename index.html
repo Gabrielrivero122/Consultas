@@ -1211,8 +1211,11 @@ async function listarTodoVendido(desde, hasta) {
     [...filas.map(r => [r.u, r.codigo, r.descripcion, Number(r.imp.toFixed(2))]), [tu, '', 'TOTAL', Number(ti.toFixed(2))]]);
 }
 
-// Cliente = TODO: cantidad e importe por cliente (de los productos del texto y de los rubros elegidos)
-async function listarPorClienteTodos(txt, desde, hasta) {
+// Cliente = TODO: suma unidades e importe de cada cliente, de todos los productos (respeta los rubros elegidos).
+// El texto de Productos no se usa: la lupa de cada cliente muestra el detalle de lo que compró.
+let porClienteTodos = { filas: [], desde: '', hasta: '' };
+async function listarPorClienteTodos(_txt, desde, hasta) {
+  const txt = '';
   ocultarResumenU();
   $('u-res').innerHTML = '<div class="info">Buscando...</div>';
   let codigos = null, deRubros;
@@ -1237,13 +1240,49 @@ async function listarPorClienteTodos(txt, desde, hasta) {
   if (!filas.length) { $('u-res').innerHTML = avisoRubrosU() + '<div class="aviso">No hay ventas en ese período.</div>'; return; }
   let tu = 0, ti = 0;
   filas.forEach(r => { tu += r.u; ti += r.imp; });
+  porClienteTodos = { filas, desde, hasta };
   resumenU({ nombre: 'Todos (por cliente)' }, txt, desde, hasta, `${filas.length} clientes · ${ent(tu)} unidades<br>$ ${num(ti)}`);
   $('u-res').innerHTML = avisoRubrosU() + `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
-    <table class="unid"><tr><th class="n">Cant.</th><th class="n">Importe</th><th class="izq">Cliente</th></tr>` +
-    filas.map(r => `<tr><td class="n">${ent(r.u)}</td><td class="n">${num(r.imp)}</td><td>${esc(r.nombre)}</td></tr>`).join('') +
-    `<tr class="total"><td class="n">${ent(tu)}</td><td class="n">${num(ti)}</td><td>TOTAL (${filas.length} clientes)</td></tr></table>`;
+    <table class="unid"><tr><th class="n">Cant.</th><th class="n">Importe</th><th class="izq">Cliente</th><th></th></tr>` +
+    filas.map((r, i) => `<tr><td class="n">${ent(r.u)}</td><td class="n">${num(r.imp)}</td><td>${esc(r.nombre)}</td>
+      <td class="c-lupa"><button class="lupa" title="Ver productos que compró" aria-label="Ver productos que compró" onclick="detalleClienteTodos(${i})"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" fill="#e3f2fd" stroke="#1f4e79" stroke-width="2.4"/><path d="M15 15l5.5 5.5" stroke="#1f4e79" stroke-width="3" stroke-linecap="round"/></svg></button></td></tr>`).join('') +
+    `<tr class="total"><td class="n">${ent(tu)}</td><td class="n">${num(ti)}</td><td>TOTAL (${filas.length} clientes)</td><td></td></tr></table>
+    <div id="u-det"></div>`;
   $('u-xls').onclick = () => descargarCSV('Ventas por cliente ' + desde + ' a ' + hasta, ['Cantidad', 'Importe', 'Nro. cliente', 'Cliente'],
     [...filas.map(r => [r.u, Number(r.imp.toFixed(2)), r.cliente, r.nombre]), [tu, Number(ti.toFixed(2)), '', 'TOTAL']]);
+}
+
+// Lupa de Cliente = TODO: los productos que compró ese cliente en el período
+async function detalleClienteTodos(i) {
+  const c = porClienteTodos.filas[i];
+  if (!c) return;
+  const det = $('u-det');
+  det.innerHTML = '<div class="info">Buscando...</div>';
+  const { data, error: e } = await sb.rpc('unidades_por_cliente_web', { p_cliente: c.cliente, p_desde: porClienteTodos.desde, p_hasta: porClienteTodos.hasta });
+  if (e) { det.innerHTML = ''; return error('u-msg', e); }
+  let deRubros;
+  try { deRubros = await codigosRubrosElegidos(); } catch (x) { det.innerHTML = ''; return error('u-msg', x); }
+  const lista = data.map(r => ({ ...r, u: Math.round(Number(r.unidades)), imp: Number(r.importe) || 0 }))
+    .filter(r => r.u !== 0 && (!deRubros || deRubros.has(r.codigo)))
+    .sort((x, y) => y.imp - x.imp || String(x.descripcion).localeCompare(String(y.descripcion)));
+  let tu = 0, ti = 0;
+  lista.forEach(r => { tu += r.u; ti += r.imp; });
+  det.innerHTML = `<div class="mov-panel val-panel vdet-panel">
+    <div class="mov-cab val-cab vdet-cab"><div class="mov-tit"><span style="font-size:28px">🔎</span><div><div class="mov-t1">${esc(c.nombre)}</div>
+      <div class="mov-t2">Productos que compró <span>— del ${fecha(porClienteTodos.desde)} al ${fecha(porClienteTodos.hasta)}</span></div></div></div>
+      <button class="mov-cerrar" onclick="$('u-det').innerHTML=''" title="Cerrar">✕</button></div>
+    <div class="mov-chips">
+      <div class="mov-chip"><span>Importe</span><b>$ ${num(ti)}</b></div>
+      <div class="mov-chip"><span>Productos</span><b>${lista.length}</b></div>
+      <div class="mov-chip"><span>Unidades</span><b>${ent(tu)}</b></div>
+    </div>
+    <div class="fila" style="justify-content:flex-end"><button class="btn-xls" id="udet-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button></div>
+    <table class="unid vdet-tabla"><tr><th class="n">Cant.</th><th class="n">Importe</th><th class="izq">Descripción</th></tr>` +
+    lista.map(r => `<tr><td class="n">${ent(r.u)}</td><td class="n imp">${num(r.imp)}</td><td>${esc(r.descripcion)}</td></tr>`).join('') +
+    `<tr class="total"><td class="n">${ent(tu)}</td><td class="n">${num(ti)}</td><td>TOTAL (${lista.length} productos)</td></tr></table></div>`;
+  $('udet-xls').onclick = () => descargarCSV('Ventas ' + c.nombre + ' ' + porClienteTodos.desde + ' a ' + porClienteTodos.hasta, ['Cantidad', 'Código', 'Descripción', 'Importe'],
+    [...lista.map(r => [r.u, r.codigo, r.descripcion, Number(r.imp.toFixed(2))]), [tu, '', 'TOTAL', Number(ti.toFixed(2))]]);
+  det.scrollIntoView({ behavior: 'smooth' });
 }
 
 async function consultarUnidades() {
