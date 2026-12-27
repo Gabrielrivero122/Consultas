@@ -293,6 +293,7 @@
   .ing-caja table { margin: 0 16px 16px; width: calc(100% - 32px); font-size: 14px; }
   .ing-caja th { background: #fce4ec; color: #880e4f; }
   .logo-header { cursor: default; }
+  .u-pista { color: #c62828; font-weight: bold; margin: 6px 0 4px; }
   .txt-corto { display: none; }
   @media (max-width: 700px) { .txt-largo { display: none; } .txt-corto { display: inline; } }
   @media (max-width: 360px) { section .fila.rapidos { grid-template-columns: repeat(2, 1fr); } }
@@ -432,6 +433,7 @@
         <button onclick="consultarUnidades()">Consultar</button>
         <span class="info">(o Enter en Productos)</span>
       </div>
+      <div class="u-pista">👉 Sin Cliente y Sin Producto lista todo</div>
       <div id="u-msg" class="msg"></div>
       <div id="u-res"></div>
     </section>
@@ -1161,13 +1163,41 @@ function avisoRubrosU() {
   return `<div class="info">Solo los rubros elegidos en Stock y precios (no incluye: ${esc(fuera)}).</div>`;
 }
 
+// Sin cliente y sin producto: todo lo vendido en el período, sumado por producto (sin separar clientes)
+async function listarTodoVendido(desde, hasta) {
+  ocultarResumenU();
+  $('u-res').innerHTML = '<div class="info">Buscando...</div>';
+  const { data, error: e } = await sb.rpc('unidades_todos', { p_desde: desde, p_hasta: hasta });
+  if (e) {
+    $('u-res').innerHTML = '';
+    if (/unidades_todos/.test(e.message || '')) return error('u-msg', { message: 'Falta crear la consulta en Supabase: corré unidades_todos.sql en el SQL Editor.' });
+    return error('u-msg', e);
+  }
+  let deRubros;
+  try { deRubros = await codigosRubrosElegidos(); } catch (x) { $('u-res').innerHTML = ''; return error('u-msg', x); }
+  if (deRubros && !deRubros.size) { $('u-res').innerHTML = '<div class="aviso">No hay ningún rubro elegido en Stock y precios.</div>'; return; }
+  const filas = data.map(r => ({ ...r, u: Math.round(Number(r.unidades)), imp: Number(r.importe) || 0 }))
+    .filter(r => r.u !== 0 && (!deRubros || deRubros.has(r.codigo)))
+    .sort((x, y) => y.u - x.u || String(x.descripcion).localeCompare(String(y.descripcion)));
+  if (!filas.length) { $('u-res').innerHTML = avisoRubrosU() + '<div class="aviso">No hay ventas en ese período.</div>'; return; }
+  let tu = 0, ti = 0;
+  filas.forEach(r => { tu += r.u; ti += r.imp; });
+  resumenU(null, '', desde, hasta, `${filas.length} productos · ${ent(tu)} unidades<br>$ ${num(ti)}`);
+  $('u-res').innerHTML = avisoRubrosU() + `<button class="btn-xls" id="u-xls"><svg class="ico-xls" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="3" width="20" height="21" rx="2.5" fill="#fff"/><rect x="2" y="3" width="20" height="5.5" rx="2.5" fill="#a5d6a7"/><rect x="2" y="6" width="20" height="2.5" fill="#a5d6a7"/><path d="M2 8.5h20M2 13.5h20M2 18.5h20M8.5 3v21M15 3v21" stroke="#1b5e20" stroke-width="1.1"/><rect x="9.2" y="14.2" width="5.1" height="3.6" fill="#c8e6c9"/><circle cx="21" cy="20.5" r="6" fill="#fff" stroke="#1b5e20" stroke-width="1.3"/><path d="M21 16.8v6.4M18.4 20.8l2.6 2.6 2.6-2.6" stroke="#1b5e20" stroke-width="1.9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg> Exportar a Excel</button>
+    <table class="unid"><tr><th class="n">Cantidad</th><th>Descripción</th><th class="n">Importe</th></tr>` +
+    filas.map(r => `<tr><td class="n">${ent(r.u)}</td><td>${esc(r.descripcion)}</td><td class="n">${num(r.imp)}</td></tr>`).join('') +
+    `<tr class="total"><td class="n">${ent(tu)}</td><td>TOTAL (${filas.length} productos)</td><td class="n">${num(ti)}</td></tr></table>`;
+  $('u-xls').onclick = () => descargarCSV('Ventas todos los clientes ' + desde + ' a ' + hasta, ['Cantidad', 'Código', 'Descripción', 'Importe'],
+    [...filas.map(r => [r.u, r.codigo, r.descripcion, Number(r.imp.toFixed(2))]), [tu, '', 'TOTAL', Number(ti.toFixed(2))]]);
+}
+
 async function consultarUnidades() {
   error('u-msg'); $('u-res').innerHTML = '';
   const cli = clienteElegido['u-cli'];
   const desde = $('u-desde').value, hasta = $('u-hasta').value;
   const txt = $('u-prod-txt').value.trim();
   if (!cli) {
-    if (!txt) { ocultarResumenU(); $('u-res').innerHTML = '<div class="aviso">Elegí un cliente, o escribí un producto para ver el resumen por cliente.</div>'; return; }
+    if (!txt) return listarTodoVendido(desde, hasta);   // sin cliente y sin producto: todo lo vendido
     return resumenPorCliente(txt, desde, hasta);
   }
   const titulo = '';   // los datos del pedido van en la nota "Resumen informe"
